@@ -260,6 +260,34 @@ if ($_SESSION['role'] !== 'user') {
         .alert {
             margin-bottom: 1.5rem;
         }
+
+        /* Confidence Score Display */
+        .confidence-display {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .confidence-value {
+            font-weight: 600;
+            color: var(--dark-color);
+            min-width: 50px;
+            text-align: right;
+        }
+
+        .confidence-bar {
+            width: 80px;
+            height: 8px;
+            background: #e2e8f0;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .confidence-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #28a745 0%, #ffc107 50%, #dc3545 100%);
+            transition: width 0.3s ease;
+        }
     </style>
 </head>
 <body>
@@ -350,6 +378,7 @@ if ($_SESSION['role'] !== 'user') {
                         <tr>
                             <th>URL</th>
                             <th>Status</th>
+                            <th>Confidence</th>
                             <th>Date</th>
                         </tr>
                     </thead>
@@ -361,6 +390,14 @@ if ($_SESSION['role'] !== 'user') {
                                 <span class="status-badge <?php echo $scan['is_phishing'] ? 'phishing' : 'safe'; ?>">
                                     <?php echo $scan['is_phishing'] ? 'Phishing' : 'Safe'; ?>
                                 </span>
+                            </td>
+                            <td>
+                                <div class="confidence-display">
+                                    <span class="confidence-value"><?php echo round($scan['confidence_score'] ?? 0); ?>%</span>
+                                    <div class="confidence-bar">
+                                        <div class="confidence-fill" style="width: <?php echo $scan['confidence_score'] ?? 0; ?>%"></div>
+                                    </div>
+                                </div>
                             </td>
                             <td><?php echo date('M d, Y H:i', strtotime($scan['scan_date'])); ?></td>
                         </tr>

@@ -806,6 +806,17 @@ if ($_SESSION['role'] !== 'user') {
                         </div>
                         <div class="result-content">
                             <h1 class="result-title"><?php echo $badgeText; ?></h1>
+                            
+                            <!-- Confidence Score Display -->
+                            <?php if (isset($scanResult['confidence_score'])): ?>
+                            <div class="confidence-display">
+                                <div class="confidence-label">Confidence Score</div>
+                                <div class="confidence-value"><?php echo round($scanResult['confidence_score']); ?>%</div>
+                                <div class="confidence-bar">
+                                    <div class="confidence-fill" style="width: <?php echo $scanResult['confidence_score']; ?>%"></div>
+                                </div>
+                            </div>
+                            <?php endif; ?>
                         </div>
                     </div>
                     
