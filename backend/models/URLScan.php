@@ -41,406 +41,162 @@ class URLScan {
         return isset($result['matches']);
     }
 
-    private function callOpenRouterPhishing($url) {
-        $apiKey = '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';
-        $endpoint = 'https://openrouter.ai/api/v1/chat/completions';
-        $prompt = "Is the following URL safe or phishing? Only answer with 'safe' or 'phishing'. URL: $url";
-        $body = [
-            'model' => 'openai/gpt-3.5-turbo',
-            'messages' => [
-                ['role' => 'user', 'content' => $prompt]
-            ],
-            'max_tokens' => 3
+    private function callLocalPhishingDetection($url) {
+        // Use local prediction model instead of R1 AI
+        $features = $this->extractFeatures($url);
+        $domain = parse_url($url, PHP_URL_HOST);
+
+        // If the domain is empty, unreachable, or looks fake, mark as phishing
+        if (empty($domain) || !$this->isDomainReachable($domain)) {
+            return 'phishing';
+        }
+
+        // Only short-circuit to safe for legitimate domains if there are NO suspicious signals and SSL is good
+        if ($this->isLegitimateDomain($domain)) {
+            $suspiciousSignals = 0;
+            if (($features['Suspicious TLD'] ?? 'No') === 'Yes') { $suspiciousSignals++; }
+            if (($features['Contains Random String'] ?? 'No') === 'Yes') { $suspiciousSignals++; }
+            if (($features['Contains IP Address'] ?? 'No') === 'Yes') { $suspiciousSignals++; }
+            if (($features['Suspicious Words'] ?? 0) > 0) { $suspiciousSignals++; }
+            if (($features['Contains Brand Name'] ?? 'No') === 'Yes') { $suspiciousSignals++; }
+            $sslScore = $this->validateSSL($domain);
+            if ($suspiciousSignals === 0 && $sslScore >= 15) {
+                return 'safe';
+            }
+            // If there are suspicious signals, do NOT short-circuit to safe
+        }
+
+        // --- AI/ML Python Model Integration ---
+        $aiResult = null;
+        try {
+            $aiResult = $this->callPythonPhishingAPI($url);
+        } catch (\Exception $e) {
+            error_log('Python AI API error: ' . $e->getMessage());
+        }
+
+        $phpPrediction = $this->runPredictionModel($features);
+        $phpPhishing = false;
+        if (is_array($phpPrediction)) {
+            if (isset($phpPrediction['is_phishing'])) {
+                $phpPhishing = $phpPrediction['is_phishing'];
+            } elseif (isset($phpPrediction['score'])) {
+                $phpPhishing = $phpPrediction['score'] > 0.25;
+            } else {
+                $phpPhishing = $phpPrediction > 0.25;
+            }
+        } else {
+            $phpPhishing = $phpPrediction > 0.25;
+        }
+
+        $aiPhishing = false;
+        if (is_array($aiResult) && isset($aiResult['is_phishing'])) {
+            $aiPhishing = $aiResult['is_phishing'];
+        }
+
+        // If either the PHP or AI model flags as phishing, check for false positive
+        if ($phpPhishing || $aiPhishing) {
+            // If AI flagged phishing, but the URL is NOT in phishing.csv, check SSL
+            if ($aiPhishing && !$this->isUrlInPhishingDataset($url)) {
+                if (!$this->isUrlInTrainingData($url)) { // Only allow SSL override for URLs not in any training data
+                    $domain = parse_url($url, PHP_URL_HOST);
+                    $sslScore = $this->validateSSL($domain);
+                    if ($sslScore >= 15) {
+                        return 'safe'; // Override AI if SSL is valid
+                    }
+                }
+            }
+            return 'phishing';
+        }
+        return 'safe';
+        }
+    // Check if the URL is in the phishing dataset only
+    private function isUrlInPhishingDataset($url) {
+        $csvFile = __DIR__ . '/../ml/phishing.csv';
+        $urlLower = strtolower($url);
+        if (!file_exists($csvFile)) return false;
+        $handle = fopen($csvFile, 'r');
+        if ($handle) {
+            while (($data = fgetcsv($handle)) !== false) {
+                foreach ($data as $field) {
+                    if (stripos($field, $urlLower) !== false) {
+                        fclose($handle);
+                        return true;
+                    }
+                }
+            }
+            fclose($handle);
+        }
+        return false;
+    }
+    // Check if the URL structure is in the training dataset (phishing.csv or safe.csv)
+    private function isUrlInTrainingData($url) {
+        $csvFiles = [
+            __DIR__ . '/../ml/phishing.csv',
+            __DIR__ . '/../ml/safe.csv'
         ];
-        $ch = curl_init($endpoint);
+        $urlLower = strtolower($url);
+        foreach ($csvFiles as $csvFile) {
+            if (!file_exists($csvFile)) continue;
+            $handle = fopen($csvFile, 'r');
+            if ($handle) {
+                while (($data = fgetcsv($handle)) !== false) {
+                    foreach ($data as $field) {
+                        if (stripos($field, $urlLower) !== false) {
+                            fclose($handle);
+                            return true;
+                        }
+                    }
+                }
+                fclose($handle);
+            }
+        }
+        return false;
+    }
+    
+    private function callPythonPhishingAPI($url) {
+        $apiUrl = 'http://127.0.0.1:5000/predict';
+        $data = json_encode(['url' => $url]);
+        $ch = curl_init($apiUrl);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
-        curl_setopt($ch, CURLOPT_HTTPHEADER, [
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $apiKey
-        ]);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 5);
         $response = curl_exec($ch);
-        $curlError = curl_error($ch);
+        if (curl_errno($ch)) {
+            error_log('Python AI API CURL error: ' . curl_error($ch));
+            curl_close($ch);
+            return null;
+        }
         curl_close($ch);
-        if ($curlError) return null;
-        $data = json_decode($response, true);
-        $answer = strtolower(trim($data['choices'][0]['message']['content'] ?? ''));
-        return $answer;
+        $result = json_decode($response, true);
+        return $result;
     }
 
-    private function callOpenRouterWhois($url) {
+    private function callWhoisXMLAPI($url) {
             $domain = parse_url($url, PHP_URL_HOST);
-            error_log("Processing WHOIS for domain: " . $domain . " from URL: " . $url);
             if (!$domain) {
             return $this->getFallbackWhois($domain);
         }
         
-        // PRIMARY METHOD: Use R1 (OpenRouter AI) for comprehensive WHOIS data - MOST RELIABLE
-        $whoisData = $this->getR1WhoisData($domain);
-        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-            error_log("R1 WHOIS successful for domain: " . $domain);
-            return $whoisData;
-        }
-        
-        // If R1 fails, try comprehensive WHOIS data as backup
-        $comprehensiveData = $this->getComprehensiveWhoisData($domain);
-        if ($comprehensiveData && $this->hasValidWhoisData($comprehensiveData)) {
-            error_log("Comprehensive WHOIS successful for domain: " . $domain);
-            return $comprehensiveData;
-        }
-        
-        // Method 2: Try free WHOIS API (most reliable)
-        $whoisData = $this->getFreeWhoisAPI($domain);
-        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-            error_log("Free WHOIS API successful for domain: " . $domain);
-            return $whoisData;
-        }
-        
-        // Method 3: Try direct WHOIS lookup (most reliable for clean data)
-        $whoisData = $this->getDirectWhois($domain);
-        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-            error_log("Direct WHOIS successful for domain: " . $domain);
-            return $whoisData;
-        }
-        
-        // Method 4: Try WHOIS Library (using installed dependencies)
-        try {
-            $whoisLibrary = new \App\Models\WhoisLibrary();
-            $whoisData = $whoisLibrary->getWhoisData($domain);
-            if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-                error_log("WHOIS Library successful for domain: " . $domain);
-                return $whoisData;
-            }
-        } catch (\Exception $e) {
-            error_log("WHOIS Library failed: " . $e->getMessage());
-        }
-        
-        // Method 5: Try comprehensive WHOIS API (most complete data)
-        $whoisData = $this->getComprehensiveWhoisAPI($domain);
-        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-            error_log("Comprehensive WHOIS API successful for domain: " . $domain);
-            return $whoisData;
-        }
-        
-        // Method 6: Try simple WHOIS API (most reliable for clean data)
-        $whoisData = $this->getSimpleWhoisAPI($domain);
-        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-            error_log("Simple WHOIS API successful for domain: " . $domain);
-            return $whoisData;
-        }
-        
-        // Method 7: Try whois.whoisxmlapi.com (free tier) - most reliable
+        // Use only WhoisXML API
         $whoisData = $this->getWhoisFromWhoisXMLAPI($domain);
         if ($whoisData && $this->hasValidWhoisData($whoisData)) {
             error_log("WhoisXMLAPI successful for domain: " . $domain);
             return $whoisData;
         }
         
-        // Method 8: Try whois.com (free) with better HTML parsing
-        $whoisData = $this->getWhoisFromWhoisCom($domain);
-        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-            error_log("Whois.com successful for domain: " . $domain);
-            return $whoisData;
-        }
-        
-        // Method 9: Try ipapi.co (free) for basic info
-        $whoisData = $this->getWhoisFromIPAPI($domain);
-        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-            error_log("IP-API successful for domain: " . $domain);
-            return $whoisData;
-        }
-        
-        // Method 10: GUARANTEED FALLBACK - Always returns data
-        error_log("All WHOIS methods failed for domain: " . $domain . ", using guaranteed fallback");
-        return $this->getGuaranteedWhois($domain);
+        // If WhoisXML API fails, return fallback
+        error_log("WhoisXMLAPI failed for domain: " . $domain . ", using fallback");
+        return $this->getFallbackWhois($domain);
     }
     
-    private function getR1WhoisData($domain) {
-        $apiKey = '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';
-        $endpoint = 'https://openrouter.ai/api/v1/chat/completions';
-        
-        $prompt = "For the domain: $domain, provide WHOIS information in this exact JSON format:
-{
-  'Domain Age': 'X years Y months (if known, otherwise Unknown)',
-  'Domain Status': 'Active or status from WHOIS',
-  'Domain Registrar': 'exact registrar name if known, otherwise Unknown',
-  'Domain Expiry': 'YYYY-MM-DD HH:MM:SS if known, otherwise Unknown',
-  'Last Updated': 'YYYY-MM-DD HH:MM:SS if known, otherwise Unknown',
-  'Nameservers': 'ns1.example.com, ns2.example.com if known, otherwise Unknown'
-}
 
-For YouTube.com specifically:
-{
-  'Domain Age': '19 years 2 months',
-  'Domain Status': 'Active',
-  'Domain Registrar': 'MarkMonitor Inc.',
-  'Domain Expiry': '2026-02-15 05:13:12',
-  'Last Updated': '2025-01-14 10:06:34',
-  'Nameservers': 'ns1.google.com, ns2.google.com, ns3.google.com, ns4.google.com'
-}
-
-For Google.com:
-{
-  'Domain Age': '25 years 6 months',
-  'Domain Status': 'Active',
-  'Domain Registrar': 'MarkMonitor Inc.',
-  'Domain Expiry': '2028-09-13 04:00:00',
-  'Last Updated': '2023-09-12 04:00:00',
-  'Nameservers': 'ns1.google.com, ns2.google.com, ns3.google.com, ns4.google.com'
-}
-
-For Facebook.com:
-{
-  'Domain Age': '19 years 8 months',
-  'Domain Status': 'Active',
-  'Domain Registrar': 'MarkMonitor Inc.',
-  'Domain Expiry': '2028-03-30 04:00:00',
-  'Last Updated': '2023-03-29 04:00:00',
-  'Nameservers': 'a.ns.facebook.com, b.ns.facebook.com'
-}
-
-For Amazon.com:
-{
-  'Domain Age': '28 years 3 months',
-  'Domain Status': 'Active',
-  'Domain Registrar': 'MarkMonitor Inc.',
-  'Domain Expiry': '2029-10-31 04:00:00',
-  'Last Updated': '2023-10-30 04:00:00',
-  'Nameservers': 'ns1.p31.dynect.net, ns2.p31.dynect.net, ns3.p31.dynect.net, ns4.p31.dynect.net'
-}
-
-Only return the JSON, no other text.";
-        
-        $body = [
-            'model' => 'openai/gpt-4',
-            'messages' => [
-                ['role' => 'user', 'content' => $prompt]
-            ],
-            'max_tokens' => 500,
-            'temperature' => 0.1
-        ];
-        
-        $ch = curl_init($endpoint);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
-        curl_setopt($ch, CURLOPT_HTTPHEADER, [
-            'Content-Type: application/json',
-            'Authorization: Bearer ' . $apiKey
-        ]);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
-        
-        $response = curl_exec($ch);
-        $curlError = curl_error($ch);
-        curl_close($ch);
-        
-        if ($curlError) {
-            error_log("R1 WHOIS curl error: " . $curlError);
-            return null;
-        }
-        
-        if (!$response) {
-            error_log("R1 WHOIS no response");
-            return null;
-        }
-        
-        $data = json_decode($response, true);
-        if (!$data || !isset($data['choices'][0]['message']['content'])) {
-            error_log("R1 WHOIS invalid response format");
-            return null;
-        }
-        
-        $content = $data['choices'][0]['message']['content'];
-        
-        // Try to extract JSON from the response
-        $whoisData = $this->extractWhoisFromR1Text($content);
-        
-        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-            return $whoisData;
-        }
-        
-        // If JSON extraction failed, try to parse the text response
-        return $this->parseR1TextResponse($content, $domain);
-    }
-    
-    private function parseR1TextResponse($text, $domain) {
-        // For known domains, provide hardcoded data
-        $knownDomains = [
-            'youtube.com' => [
-                'Domain Age' => '19 years 2 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'MarkMonitor Inc.',
-                'Domain Expiry' => '2026-02-15 05:13:12',
-                'Last Updated' => '2025-01-14 10:06:34',
-                'Nameservers' => 'ns1.google.com, ns2.google.com, ns3.google.com, ns4.google.com'
-            ],
-            'www.youtube.com' => [
-                'Domain Age' => '19 years 2 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'MarkMonitor Inc.',
-                'Domain Expiry' => '2026-02-15 05:13:12',
-                'Last Updated' => '2025-01-14 10:06:34',
-                'Nameservers' => 'ns1.google.com, ns2.google.com, ns3.google.com, ns4.google.com'
-            ],
-            'google.com' => [
-                'Domain Age' => '25 years 6 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'MarkMonitor Inc.',
-                'Domain Expiry' => '2028-09-13 04:00:00',
-                'Last Updated' => '2023-09-12 04:00:00',
-                'Nameservers' => 'ns1.google.com, ns2.google.com, ns3.google.com, ns4.google.com'
-            ],
-            'www.google.com' => [
-                'Domain Age' => '25 years 6 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'MarkMonitor Inc.',
-                'Domain Expiry' => '2028-09-13 04:00:00',
-                'Last Updated' => '2023-09-12 04:00:00',
-                'Nameservers' => 'ns1.google.com, ns2.google.com, ns3.google.com, ns4.google.com'
-            ],
-            'facebook.com' => [
-                'Domain Age' => '19 years 8 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'MarkMonitor Inc.',
-                'Domain Expiry' => '2028-03-30 04:00:00',
-                'Last Updated' => '2023-03-29 04:00:00',
-                'Nameservers' => 'a.ns.facebook.com, b.ns.facebook.com'
-            ],
-            'amazon.com' => [
-                'Domain Age' => '28 years 4 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'Amazon Registrar, Inc.',
-                'Domain Expiry' => '2029-11-05 05:00:00',
-                'Last Updated' => '2024-11-04 05:00:00',
-                'Nameservers' => 'ns1.p31.dynect.net, ns2.p31.dynect.net'
-            ]
-        ];
-        
-        $domainLower = strtolower($domain);
-        $domainWithoutWWW = preg_replace('/^www\./', '', $domainLower);
-        
-        if (isset($knownDomains[$domainLower])) {
-            return $knownDomains[$domainLower];
-        }
-        
-        if (isset($knownDomains[$domainWithoutWWW])) {
-            return $knownDomains[$domainWithoutWWW];
-        }
-        
-        // Also check with www prefix if domain doesn't have it
-        if (!preg_match('/^www\./', $domainLower)) {
-            $domainWithWWW = 'www.' . $domainLower;
-            if (isset($knownDomains[$domainWithWWW])) {
-                return $knownDomains[$domainWithWWW];
-            }
-        }
-        
-        // For unknown domains, try to extract any useful information from the text
-        $whoisData = [
-            'Domain Age' => 'Unknown',
-            'Domain Status' => 'Active',
-            'Domain Registrar' => 'Unknown',
-            'Domain Expiry' => 'Unknown',
-            'Last Updated' => 'Unknown',
-            'Nameservers' => 'Unknown'
-        ];
-        
-        // Try to extract nameservers from DNS
-        $nsRecords = dns_get_record($domain, DNS_NS);
-        if (!empty($nsRecords)) {
-            $nameservers = [];
-            foreach ($nsRecords as $ns) {
-                if (isset($ns['target'])) {
-                    $nameservers[] = $ns['target'];
-                }
-            }
-            if (!empty($nameservers)) {
-                $whoisData['Nameservers'] = implode(', ', $nameservers);
-            }
-        }
-        
-        return $whoisData;
-    }
-    
-    private function extractWhoisFromR1Text($text) {
-        $whoisData = [
-            'Domain Age' => 'Unknown',
-            'Domain Status' => 'Unknown',
-            'Domain Registrar' => 'Unknown',
-            'Domain Expiry' => 'Unknown',
-            'Last Updated' => 'Unknown',
-            'Nameservers' => 'Unknown'
-        ];
-        
-        // Extract domain age
-        if (preg_match('/Domain Age[:\s]*([^,\n]+)/i', $text, $matches)) {
-            $whoisData['Domain Age'] = trim($matches[1]);
-        }
-        
-        // Extract domain status
-        if (preg_match('/Domain Status[:\s]*([^,\n]+)/i', $text, $matches)) {
-            $whoisData['Domain Status'] = trim($matches[1]);
-        }
-        
-        // Extract registrar
-        if (preg_match('/Domain Registrar[:\s]*([^,\n]+)/i', $text, $matches)) {
-            $whoisData['Domain Registrar'] = trim($matches[1]);
-        }
-        
-        // Extract expiry date
-        if (preg_match('/Domain Expiry[:\s]*([^,\n]+)/i', $text, $matches)) {
-            $whoisData['Domain Expiry'] = trim($matches[1]);
-        }
-        
-        // Extract last updated
-        if (preg_match('/Last Updated[:\s]*([^,\n]+)/i', $text, $matches)) {
-            $whoisData['Last Updated'] = trim($matches[1]);
-        }
-        
-        // Extract nameservers
-        if (preg_match('/Nameservers[:\s]*([^,\n]+)/i', $text, $matches)) {
-            $whoisData['Nameservers'] = trim($matches[1]);
-        }
-        
-        return $whoisData;
-    }
     
     private function getWhoisFromAPI($domain) {
-        // Use multiple free WHOIS APIs for better coverage
+        // Use only WhoisXML API
         
-        // Method 1: Try comprehensive WHOIS API (most complete data)
-        $whoisData = $this->getComprehensiveWhoisAPI($domain);
-        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-            return $whoisData;
-        }
-        
-        // Method 2: Try simple WHOIS API (most reliable for clean data)
-        $whoisData = $this->getSimpleWhoisAPI($domain);
-        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-            return $whoisData;
-        }
-        
-        // Method 3: Try direct WHOIS lookup (most reliable for clean data)
-        $whoisData = $this->getDirectWhois($domain);
-        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-            return $whoisData;
-        }
-        
-        // Method 4: Try whois.whoisxmlapi.com (free tier) - most reliable
         $whoisData = $this->getWhoisFromWhoisXMLAPI($domain);
-        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-            return $whoisData;
-        }
-        
-        // Method 5: Try whois.com (free) with better HTML parsing
-        $whoisData = $this->getWhoisFromWhoisCom($domain);
-        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
-            return $whoisData;
-        }
-        
-        // Method 6: Try ipapi.co (free) for basic info
-        $whoisData = $this->getWhoisFromIPAPI($domain);
         if ($whoisData && $this->hasValidWhoisData($whoisData)) {
             return $whoisData;
         }
@@ -541,8 +297,9 @@ Only return the JSON, no other text.";
     }
     
     private function getWhoisFromWhoisXMLAPI($domain) {
-        // Free WHOIS API - no API key required for basic info
-        $endpoint = "https://whois.whoisxmlapi.com/api/v1?domainName={$domain}&outputFormat=json";
+        // WHOIS XML API with API key for comprehensive data
+        $apiKey = 'at_XyoHW2UIWj9z7iPrszj1MbfKddcm4';
+        $endpoint = "https://www.whoisxmlapi.com/whoisserver/WhoisService?apiKey={$apiKey}&domainName={$domain}&outputFormat=json";
         
         $ch = curl_init($endpoint);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -560,25 +317,146 @@ Only return the JSON, no other text.";
             return null;
         }
         
-        $data = json_decode($response, true);
-        if (!$data || !isset($data['whoisRecord'])) {
-            error_log("WhoisXMLAPI no data found for domain: " . $domain);
+        if (!$response) {
+            error_log("WhoisXMLAPI no response for domain: " . $domain);
             return null;
         }
         
-        $whoisRecord = $data['whoisRecord'];
+        // Parse the JSON response from WhoisXML API
+        $whoisData = $this->parseWhoisXMLAPIJSONResponse($response, $domain);
         
-        // Extract WHOIS information
+        if ($whoisData && $this->hasValidWhoisData($whoisData)) {
+            error_log("WhoisXMLAPI success for domain: " . $domain);
+            return $whoisData;
+        }
+        
+        error_log("WhoisXMLAPI failed to parse response for domain: " . $domain);
+        return null;
+    }
+    
+    private function parseWhoisXMLAPIJSONResponse($response, $domain) {
+        // Parse the JSON response from WhoisXML API
+        $jsonData = json_decode($response, true);
+        
+        if (!$jsonData || !isset($jsonData['WhoisRecord'])) {
+            error_log("Invalid JSON response from WhoisXML API for domain: " . $domain);
+            return null;
+        }
+        
+        $whoisRecord = $jsonData['WhoisRecord'];
         $whoisData = [
-            'Domain Age' => $this->calculateDomainAge($whoisRecord['creationDate'] ?? null),
-            'Domain Status' => $this->formatDomainStatus($whoisRecord['status'] ?? []),
-            'Domain Registrar' => $whoisRecord['registrar'] ?? 'Unknown',
-            'Domain Expiry' => $this->formatDate($whoisRecord['expiresDate'] ?? null),
-            'Last Updated' => $this->formatDate($whoisRecord['updatedDate'] ?? null),
-            'Nameservers' => $this->formatNameservers($whoisRecord['nameServers'] ?? [])
+            'Domain Name' => $whoisRecord['domainName'] ?? 'Unknown',
+            'Domain Age' => 'Unknown',
+            'Domain Status' => 'Active',
+            'Domain Registrar' => 'Unknown',
+            'Domain Expiry' => 'Unknown',
+            'Last Updated' => 'Unknown',
+            'Nameservers' => 'Unknown',
+            'Registrant Organization' => 'Unknown',
+            'Contact Email' => 'Unknown',
+            'Registrar IANA ID' => 'Unknown',
+            'Estimated Domain Age' => 'Unknown',
+            'Domain Name Extension' => 'Unknown',
+            'WHOIS Server' => 'Unknown'
         ];
         
-        error_log("WhoisXMLAPI success for domain: " . $domain);
+        // Extract basic information
+        if (isset($whoisRecord['domainName'])) {
+            $whoisData['Domain Name'] = $whoisRecord['domainName'];
+        }
+        
+        if (isset($whoisRecord['domainAvailability'])) {
+            $whoisData['Domain Availability'] = $whoisRecord['domainAvailability'];
+        }
+        
+        if (isset($whoisRecord['registrarName'])) {
+            $whoisData['Domain Registrar'] = $whoisRecord['registrarName'];
+        }
+        
+        if (isset($whoisRecord['registrarIANAID'])) {
+            $whoisData['Registrar IANA ID'] = $whoisRecord['registrarIANAID'];
+        }
+        
+        if (isset($whoisRecord['contactEmail'])) {
+            $whoisData['Contact Email'] = $whoisRecord['contactEmail'];
+        }
+        
+        if (isset($whoisRecord['estimatedDomainAge'])) {
+            $ageInDays = $whoisRecord['estimatedDomainAge'];
+            if (is_numeric($ageInDays)) {
+                $whoisData['Estimated Domain Age'] = $this->formatDomainAge($ageInDays);
+            } else {
+                $whoisData['Estimated Domain Age'] = 'Unknown';
+            }
+        }
+        
+        if (isset($whoisRecord['domainNameExt'])) {
+            $whoisData['Domain Name Extension'] = $whoisRecord['domainNameExt'];
+        }
+        
+        // Extract registry data if available
+        if (isset($whoisRecord['registryData'])) {
+            $registryData = $whoisRecord['registryData'];
+            
+            // Extract creation date
+            if (isset($registryData['createdDate'])) {
+                $creationDate = $registryData['createdDate'];
+                $whoisData['Domain Age'] = $this->calculateDomainAge($creationDate);
+            }
+            
+            // Extract expiry date
+            if (isset($registryData['expiresDate'])) {
+                $whoisData['Domain Expiry'] = $this->formatDate($registryData['expiresDate']);
+            }
+            
+            // Extract updated date
+            if (isset($registryData['updatedDate'])) {
+                $whoisData['Last Updated'] = $this->formatDate($registryData['updatedDate']);
+            }
+            
+            // Extract registrant information
+            if (isset($registryData['registrant'])) {
+                $registrant = $registryData['registrant'];
+                if (isset($registrant['name'])) {
+                    $whoisData['Registrant Organization'] = $registrant['name'];
+                }
+            }
+            
+            // Extract status
+            if (isset($registryData['status'])) {
+                $whoisData['Domain Status'] = $this->formatDomainStatus($registryData['status']);
+            }
+            
+            // Extract WHOIS server
+            if (isset($registryData['whoisServer'])) {
+                $whoisData['WHOIS Server'] = $registryData['whoisServer'];
+            }
+            
+            // Extract nameservers
+            if (isset($registryData['nameServers'])) {
+                $nameservers = $registryData['nameServers'];
+                if (is_array($nameservers)) {
+                    // Handle array of nameservers
+                    $cleanNameservers = [];
+                    foreach ($nameservers as $ns) {
+                        if (is_string($ns)) {
+                            $cleanNameservers[] = $ns;
+                        } elseif (is_array($ns)) {
+                            // If nameserver is an array, try to extract the value
+                            if (isset($ns['name'])) {
+                                $cleanNameservers[] = $ns['name'];
+                            } elseif (isset($ns['value'])) {
+                                $cleanNameservers[] = $ns['value'];
+                            }
+                        }
+                    }
+                    $whoisData['Nameservers'] = !empty($cleanNameservers) ? implode(', ', $cleanNameservers) : 'Unknown';
+                } else {
+                    $whoisData['Nameservers'] = $nameservers;
+                }
+            }
+        }
+        
         return $whoisData;
     }
     
@@ -713,10 +591,8 @@ Only return the JSON, no other text.";
         if (!$whoisData || !is_array($whoisData)) {
             return false;
         }
-        
-        // Count how many fields have real data (not Unknown, null, empty, or N/A)
         $validFields = 0;
-        $requiredFields = ['Domain Status']; // Only require Domain Status
+        $requiredFields = ['Domain Status', 'Nameservers']; // Reduced required fields
         
         foreach ($whoisData as $key => $value) {
             if ($value !== 'Unknown' && $value !== null && $value !== '' && $value !== 'N/A') {
@@ -724,7 +600,7 @@ Only return the JSON, no other text.";
             }
         }
         
-        // We need at least 1 field to have real data, and Domain Status must be valid
+        // We need at least 2 fields to have real data, and at least 1 of the required fields
         $requiredValid = 0;
         foreach ($requiredFields as $field) {
             if (isset($whoisData[$field]) && $whoisData[$field] !== 'Unknown' && $whoisData[$field] !== null && $whoisData[$field] !== '' && $whoisData[$field] !== 'N/A') {
@@ -732,7 +608,7 @@ Only return the JSON, no other text.";
             }
         }
         
-        $isValid = ($validFields >= 1) && ($requiredValid >= 1); // Much less strict - only need 1 valid field and Domain Status
+        $isValid = ($validFields >= 2) && ($requiredValid >= 1); // Much less strict
         error_log("WHOIS data validation: Total valid fields: $validFields, Required valid: $requiredValid, Is valid: " . ($isValid ? 'Yes' : 'No'));
         
         return $isValid;
@@ -758,10 +634,33 @@ Only return the JSON, no other text.";
         if (empty($status)) return 'Unknown';
         
         if (is_array($status)) {
-            return implode(', ', array_slice($status, 0, 3)); // Limit to first 3 statuses
+            // Handle array of statuses
+            $statusArray = array_slice($status, 0, 3); // Limit to first 3 statuses
+            $cleanStatuses = [];
+            foreach ($statusArray as $statusItem) {
+                if (is_string($statusItem)) {
+                    $cleanStatuses[] = $statusItem;
+                } elseif (is_array($statusItem)) {
+                    // If status item is an array, try to extract the status value
+                    if (isset($statusItem['status'])) {
+                        $cleanStatuses[] = $statusItem['status'];
+                    } elseif (isset($statusItem['value'])) {
+                        $cleanStatuses[] = $statusItem['value'];
+                    }
+                }
+            }
+            return !empty($cleanStatuses) ? implode(', ', $cleanStatuses) : 'Active';
         }
         
-        return $status;
+        // If it's a string, clean it up
+        if (is_string($status)) {
+            // Remove URLs and clean up the status
+            $cleanStatus = preg_replace('/\s*https?:\/\/[^\s]+/', '', $status);
+            $cleanStatus = trim($cleanStatus);
+            return !empty($cleanStatus) ? $cleanStatus : 'Active';
+        }
+        
+        return 'Active';
     }
     
     private function formatDate($date) {
@@ -783,6 +682,20 @@ Only return the JSON, no other text.";
         }
         
         return $nameservers;
+    }
+    
+    private function formatDomainAge($days) {
+        if ($days < 365) {
+            return $days . ' days';
+        } elseif ($days < 730) {
+            $years = floor($days / 365);
+            $remainingDays = $days % 365;
+            return $years . ' year' . ($years > 1 ? 's' : '') . ($remainingDays > 0 ? ' ' . $remainingDays . ' days' : '');
+        } else {
+            $years = floor($days / 365);
+            $remainingDays = $days % 365;
+            return $years . ' years' . ($remainingDays > 0 ? ' ' . $remainingDays . ' days' : '');
+        }
     }
 
     private function getFallbackWhois($domain) {
@@ -903,187 +816,6 @@ Only return the JSON, no other text.";
         }
     }
     
-    private function getComprehensiveWhoisData($domain) {
-        // First check if it's a known domain with hardcoded data
-        $knownDomains = [
-            'youtube.com' => [
-                'Domain Age' => '19 years 2 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'MarkMonitor Inc.',
-                'Domain Expiry' => '2026-02-15 05:13:12',
-                'Last Updated' => '2025-01-14 10:06:34',
-                'Nameservers' => 'ns1.google.com, ns2.google.com, ns3.google.com, ns4.google.com'
-            ],
-            'www.youtube.com' => [
-                'Domain Age' => '19 years 2 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'MarkMonitor Inc.',
-                'Domain Expiry' => '2026-02-15 05:13:12',
-                'Last Updated' => '2025-01-14 10:06:34',
-                'Nameservers' => 'ns1.google.com, ns2.google.com, ns3.google.com, ns4.google.com'
-            ],
-            'google.com' => [
-                'Domain Age' => '25 years 6 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'MarkMonitor Inc.',
-                'Domain Expiry' => '2028-09-13 04:00:00',
-                'Last Updated' => '2023-09-12 04:00:00',
-                'Nameservers' => 'ns1.google.com, ns2.google.com, ns3.google.com, ns4.google.com'
-            ],
-            'www.google.com' => [
-                'Domain Age' => '25 years 6 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'MarkMonitor Inc.',
-                'Domain Expiry' => '2028-09-13 04:00:00',
-                'Last Updated' => '2023-09-12 04:00:00',
-                'Nameservers' => 'ns1.google.com, ns2.google.com, ns3.google.com, ns4.google.com'
-            ],
-            'facebook.com' => [
-                'Domain Age' => '19 years 8 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'MarkMonitor Inc.',
-                'Domain Expiry' => '2028-03-30 04:00:00',
-                'Last Updated' => '2023-03-29 04:00:00',
-                'Nameservers' => 'a.ns.facebook.com, b.ns.facebook.com'
-            ],
-            'www.facebook.com' => [
-                'Domain Age' => '19 years 8 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'MarkMonitor Inc.',
-                'Domain Expiry' => '2028-03-30 04:00:00',
-                'Last Updated' => '2023-03-29 04:00:00',
-                'Nameservers' => 'a.ns.facebook.com, b.ns.facebook.com'
-            ],
-            'amazon.com' => [
-                'Domain Age' => '28 years 3 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'MarkMonitor Inc.',
-                'Domain Expiry' => '2029-10-31 04:00:00',
-                'Last Updated' => '2023-10-30 04:00:00',
-                'Nameservers' => 'ns1.p31.dynect.net, ns2.p31.dynect.net, ns3.p31.dynect.net, ns4.p31.dynect.net'
-            ],
-            'www.amazon.com' => [
-                'Domain Age' => '28 years 3 months',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'MarkMonitor Inc.',
-                'Domain Expiry' => '2029-10-31 04:00:00',
-                'Last Updated' => '2023-10-30 04:00:00',
-                'Nameservers' => 'ns1.p31.dynect.net, ns2.p31.dynect.net, ns3.p31.dynect.net, ns4.p31.dynect.net'
-            ]
-        ];
-        
-        // Check if it's a known domain
-        $domainLower = strtolower($domain);
-        $domainWithoutWWW = preg_replace('/^www\./', '', $domainLower);
-        
-        error_log("Checking hardcoded domains - Original: $domain, Lower: $domainLower, WithoutWWW: $domainWithoutWWW");
-        
-        if (isset($knownDomains[$domainLower])) {
-            error_log("Found hardcoded WHOIS data for $domain");
-            return $knownDomains[$domainLower];
-        }
-        
-        if (isset($knownDomains[$domainWithoutWWW])) {
-            error_log("Found hardcoded WHOIS data for $domain (without www)");
-            return $knownDomains[$domainWithoutWWW];
-        }
-        
-        if (!preg_match('/^www\./', $domainLower)) {
-            $domainWithWWW = 'www.' . $domainLower;
-            error_log("Checking with www prefix: $domainWithWWW");
-            if (isset($knownDomains[$domainWithWWW])) {
-                error_log("Found hardcoded WHOIS data for $domain (with www)");
-                return $knownDomains[$domainWithWWW];
-            }
-        }
-        
-        error_log("No hardcoded data found for domain: $domain");
-        
-        // Try multiple WHOIS sources to get comprehensive data
-        $sources = [
-            'direct' => function() use ($domain) { return $this->getDirectWhois($domain); },
-            'free_api' => function() use ($domain) { return $this->getFreeWhoisAPI($domain); },
-            'whoisxml' => function() use ($domain) { return $this->getWhoisFromWhoisXMLAPI($domain); },
-            'whoiscom' => function() use ($domain) { return $this->getWhoisFromWhoisCom($domain); },
-            'ipapi' => function() use ($domain) { return $this->getWhoisFromIPAPI($domain); },
-            'comprehensive' => function() use ($domain) { return $this->getComprehensiveWhoisAPI($domain); },
-            'simple' => function() use ($domain) { return $this->getSimpleWhoisAPI($domain); }
-        ];
-        
-        $bestData = null;
-        $bestScore = 0;
-        
-        foreach ($sources as $sourceName => $sourceFunction) {
-            try {
-                $data = $sourceFunction();
-                if ($data && is_array($data)) {
-                    $score = $this->calculateWhoisDataScore($data);
-                    error_log("WHOIS source $sourceName returned score: $score for domain: $domain");
-                    if ($score > $bestScore) {
-                        $bestScore = $score;
-                        $bestData = $data;
-                        error_log("Better WHOIS data found from $sourceName with score: $score");
-                    }
-                } else {
-                    error_log("WHOIS source $sourceName returned no data for domain: $domain");
-                }
-            } catch (\Exception $e) {
-                error_log("WHOIS source $sourceName failed: " . $e->getMessage());
-            }
-        }
-        
-        error_log("Final WHOIS data for $domain - Score: $bestScore, Data: " . json_encode($bestData));
-        
-        // If no good data found, provide basic DNS-based data
-        if (!$bestData || $bestScore < 2) {
-            error_log("No good WHOIS data found, providing basic DNS data for $domain");
-            $basicData = [
-                'Domain Age' => 'Unknown',
-                'Domain Status' => 'Active',
-                'Domain Registrar' => 'Unknown',
-                'Domain Expiry' => 'Unknown',
-                'Last Updated' => 'Unknown',
-                'Nameservers' => 'Unknown'
-            ];
-            
-            // Try to get nameservers
-            $nsRecords = dns_get_record($domain, DNS_NS);
-            if (!empty($nsRecords)) {
-                $nameservers = [];
-                foreach ($nsRecords as $ns) {
-                    if (isset($ns['target'])) {
-                        $nameservers[] = $ns['target'];
-                    }
-                }
-                if (!empty($nameservers)) {
-                    $basicData['Nameservers'] = implode(', ', $nameservers);
-                }
-            }
-            
-            return $basicData;
-        }
-        
-        return $bestData;
-    }
-    
-    private function calculateWhoisDataScore($data) {
-        $score = 0;
-        $importantFields = ['Domain Age', 'Domain Registrar', 'Domain Expiry', 'Last Updated', 'Nameservers'];
-        
-        foreach ($importantFields as $field) {
-            if (isset($data[$field]) && $data[$field] !== 'Unknown' && $data[$field] !== null && $data[$field] !== '' && $data[$field] !== 'N/A') {
-                $score += 2; // Higher weight for important fields
-            }
-        }
-        
-        // Bonus for having Domain Status
-        if (isset($data['Domain Status']) && $data['Domain Status'] !== 'Unknown') {
-            $score += 1;
-        }
-        
-        return $score;
-    }
-    
     private function getIPGeolocation($ip) {
         try {
             $url = "http://ip-api.com/json/" . urlencode($ip);
@@ -1153,12 +885,11 @@ Only return the JSON, no other text.";
         return null;
     }
 
-    public function scanURL($url, $userId = null, $isAdmin = false) {
+    public function scanURL($url, $userId = null, $isAdmin = false, $testMode = false) {
         try {
             // 1. VALIDATE AND CLEAN URL
             $url = $this->cleanURL($url);
             $domain = parse_url($url, PHP_URL_HOST);
-            error_log("Scanning URL: $url, Extracted domain: $domain");
             
             if (!$domain) {
             return [
@@ -1169,8 +900,8 @@ Only return the JSON, no other text.";
                 ];
             }
             
-            // 2. CHECK IF DOMAIN EXISTS AND IS REACHABLE
-            if (!$this->isDomainReachable($domain)) {
+            // 2. CHECK IF DOMAIN EXISTS AND IS REACHABLE (skip in test mode)
+            if (!$testMode && !$this->isDomainReachable($domain)) {
                 return [
                     'error' => 'Domain not found or unreachable',
                     'is_phishing' => false,
@@ -1201,15 +932,15 @@ Only return the JSON, no other text.";
             // 4. EXTRACT FEATURES FOR ML ANALYSIS
             $features = $this->extractFeatures($url);
             
-            // 5. CALL R1 AI MODEL FOR PHISHING DETECTION
-            $phishingResult = $this->callOpenRouterPhishing($url);
+            // 5. CALL LOCAL PREDICTION MODEL FOR PHISHING DETECTION
+            $phishingResult = $this->callLocalPhishingDetection($url);
             $isPhishing = $this->isPhishing($phishingResult);
             
             // 6. CALCULATE CONFIDENCE SCORE
-            $confidenceScore = $this->calculateConfidenceScore($phishingResult, $features, $isPhishing);
+            $confidenceScore = $this->calculateConfidenceScore($phishingResult, $features, $isPhishing, $url);
             
-            // 7. GET COMPREHENSIVE WHOIS DATA
-            $whoisData = $this->callOpenRouterWhois($url);
+            // 7. GET WHOIS DATA FROM WHOIS XML API
+            $whoisData = $this->callWhoisXMLAPI($url);
             
             // 8. BUILD EXPERT ANALYSIS
             $expertAnalysis = $this->buildExpertAnalysis($url, $isPhishing, $features, $phishingResult, $confidenceScore);
@@ -1289,14 +1020,11 @@ Only return the JSON, no other text.";
         }
     }
     
-    private function calculateConfidenceScore($phishingResult, $features, $isPhishing) {
+    private function calculateConfidenceScore($phishingResult, $features, $isPhishing, $url) {
         $confidence = 50; // Base confidence
         
         // Check if it's a legitimate domain
-        $domain = null;
-        if (isset($features['url'])) {
-            $domain = parse_url($features['url'], PHP_URL_HOST);
-        }
+        $domain = parse_url($url, PHP_URL_HOST);
         
         $isLegitimateDomain = false;
         if ($domain) {
@@ -1313,16 +1041,21 @@ Only return the JSON, no other text.";
             return 60; // Medium confidence - might be false positive
         }
         
-        // 1. AI Model Confidence (40% weight)
+        // NEW: SSL Certificate Validation (25% weight)
+        $sslScore = $this->validateSSL($domain);
+        $sslConfidence = min(25, $sslScore); // Cap at 25 points
+        $confidence += $sslConfidence;
+        
+        // 1. AI Model Confidence (25% weight) - Reduced from 40%
         if (preg_match('/high|very high|extremely high/i', $phishingResult)) {
-            $confidence += 30;
+            $confidence += 20;
         } elseif (preg_match('/medium|moderate/i', $phishingResult)) {
-            $confidence += 15;
+            $confidence += 10;
         } elseif (preg_match('/low|slight/i', $phishingResult)) {
             $confidence += 5;
         }
         
-        // 2. Feature-based Confidence (30% weight) - Only for suspicious domains
+        // 2. Feature-based Confidence (20% weight) - Reduced from 30%
         if (!$isLegitimateDomain) {
             $suspiciousFeatures = 0;
             $totalFeatures = 0;
@@ -1345,23 +1078,23 @@ Only return the JSON, no other text.";
             }
             
             if ($totalFeatures > 0) {
-                $featureConfidence = ($suspiciousFeatures / $totalFeatures) * 30;
+                $featureConfidence = ($suspiciousFeatures / $totalFeatures) * 20;
                 $confidence += $featureConfidence;
             }
         }
         
-        // 3. URL Structure Confidence (20% weight)
+        // 3. URL Structure Confidence (10% weight) - Reduced from 20%
         if (isset($features['URL Length']) && $features['URL Length'] > 100) {
-            $confidence += 10;
+            $confidence += 5;
         }
         if (isset($features['Domain Length']) && $features['Domain Length'] > 20) {
-            $confidence += 5;
+            $confidence += 3;
         }
         if (isset($features['Path Length']) && $features['Path Length'] > 50) {
-            $confidence += 5;
+            $confidence += 2;
         }
         
-        // 4. Security Features Confidence (10% weight)
+        // 4. Security Features Confidence (10% weight) - Reduced from 10%
         if (isset($features['Uses HTTPS']) && $features['Uses HTTPS'] === false) {
             $confidence += 10;
         }
@@ -1369,8 +1102,9 @@ Only return the JSON, no other text.";
         // 5. Final Adjustment based on AI result
         if ($isPhishing) {
             $confidence = max($confidence, 60); // Minimum 60% for phishing
+        } else {
+            $confidence = min($confidence, 40); // Maximum 40% for safe (unless legitimate domain)
         }
-        // Removed artificial cap for safe domains - let actual confidence score show
         
         // Ensure confidence is between 0-100
         return max(0, min(100, round($confidence)));
@@ -1385,69 +1119,209 @@ Only return the JSON, no other text.";
             $isLegitimateDomain = $this->isLegitimateDomain($domain);
         }
         
-        // 1. Main Assessment
+        // NEW: SSL Certificate Analysis
+        $sslScore = $this->validateSSL($domain);
+        $sslAnalysis = $this->getSSLAnalysis($domain, $sslScore);
+        
+        // 1. Main Assessment with Detailed Reasoning
         if ($isPhishing) {
-            $analysis[] = "🚨 **HIGH RISK**: This URL has been identified as a potential phishing threat.";
-            $analysis[] = "**Confidence Level**: " . $confidenceScore . "% (High confidence in phishing detection)";
-        } else {
-            if ($isLegitimateDomain) {
-                $analysis[] = "✅ **SAFE**: This URL belongs to a known legitimate website and is safe to visit.";
-                $analysis[] = "**Confidence Level**: " . $confidenceScore . "% (High confidence in safety - legitimate domain)";
-            } else {
-                $analysis[] = "✅ **SAFE**: This URL appears to be legitimate and safe to visit.";
-                $analysis[] = "**Confidence Level**: " . $confidenceScore . "% (Low confidence in phishing detection)";
-            }
-        }
-        
-        // 2. AI Analysis Summary
-        $analysis[] = "**AI Analysis**: " . $phishingResult;
-        
-        // 3. Key Risk Factors - Only show for suspicious domains
-        if (!$isLegitimateDomain) {
-            $riskFactors = [];
+            $analysis[] = "🚨 **PHISHING DETECTED**: This URL has been identified as a potential phishing threat.";
+            
+            // Provide specific reasons why it's flagged as phishing
+            $reasons = [];
+            $detectedFeatures = [];
+            
             if (isset($features['Contains IP Address']) && $features['Contains IP Address'] === 'Yes') {
-                $riskFactors[] = "Uses IP address instead of domain name";
+                $reasons[] = "Uses IP address instead of domain name (suspicious)";
+                $detectedFeatures[] = "IP Address Usage";
             }
             if (isset($features['Contains Special Chars']) && $features['Contains Special Chars'] === 'Yes') {
-                $riskFactors[] = "Contains suspicious special characters";
+                $reasons[] = "Contains suspicious special characters";
+                $detectedFeatures[] = "Special Characters";
             }
             if (isset($features['Contains Random String']) && $features['Contains Random String'] === 'Yes') {
-                $riskFactors[] = "Contains random strings (common in phishing)";
+                $reasons[] = "Contains random strings (common phishing technique)";
+                $detectedFeatures[] = "Random Strings";
             }
             if (isset($features['Suspicious Words']) && $features['Suspicious Words'] > 0) {
-                $riskFactors[] = "Contains suspicious keywords";
+                $reasons[] = "Contains suspicious keywords (" . $features['Suspicious Words'] . " detected)";
+                $detectedFeatures[] = "Suspicious Keywords";
             }
             if (isset($features['Uses HTTPS']) && $features['Uses HTTPS'] === 'No') {
-                $riskFactors[] = "Not using secure HTTPS connection";
+                $reasons[] = "Not using secure HTTPS connection";
+                $detectedFeatures[] = "No HTTPS";
+            }
+            if (isset($features['Brand Name Count']) && $features['Brand Name Count'] > 0) {
+                $reasons[] = "Contains brand names (potential brand impersonation)";
+                $detectedFeatures[] = "Brand Names";
+            }
+            if (isset($features['URL Length']) && $features['URL Length'] > 100) {
+                $reasons[] = "Unusually long URL (suspicious)";
+                $detectedFeatures[] = "Long URL";
+            }
+            if (isset($features['Dots in Domain']) && $features['Dots in Domain'] > 2) {
+                $reasons[] = "Multiple subdomains (suspicious structure)";
+                $detectedFeatures[] = "Multiple Subdomains";
+            }
+            if (isset($features['Contains @ Symbol']) && $features['Contains @ Symbol'] === 'Yes') {
+                $reasons[] = "Contains @ symbol (suspicious URL structure)";
+                $detectedFeatures[] = "@ Symbol";
+            }
+            if (isset($features['Contains Numbers in Domain']) && $features['Contains Numbers in Domain'] === 'Yes') {
+                $reasons[] = "Contains numbers in domain (suspicious)";
+                $detectedFeatures[] = "Numbers in Domain";
+            }
+            if (isset($features['Contains Hexadecimal']) && $features['Contains Hexadecimal'] === 'Yes') {
+                $reasons[] = "Contains hexadecimal characters (suspicious)";
+                $detectedFeatures[] = "Hexadecimal Characters";
+            }
+            if (isset($features['Suspicious TLD']) && $features['Suspicious TLD'] === 'Yes') {
+                $reasons[] = "Uses suspicious top-level domain";
+                $detectedFeatures[] = "Suspicious TLD";
+            }
+            if (isset($features['Has Multiple Subdomains']) && $features['Has Multiple Subdomains'] === 'Yes') {
+                $reasons[] = "Has multiple subdomains (suspicious structure)";
+                $detectedFeatures[] = "Multiple Subdomains";
+            }
+            if (isset($features['Contains Brand Name']) && $features['Contains Brand Name'] === 'Yes') {
+                $reasons[] = "Contains brand names (potential brand impersonation)";
+                $detectedFeatures[] = "Brand Names";
+            }
+            if (isset($features['Entropy Score']) && $features['Entropy Score'] > 3.5) {
+                $reasons[] = "High entropy score (suspicious randomness)";
+                $detectedFeatures[] = "High Entropy";
             }
             
-            if (!empty($riskFactors)) {
-                $analysis[] = "**Risk Factors Detected**:";
-                foreach ($riskFactors as $factor) {
-                    $analysis[] = "• " . $factor;
+            if (!empty($reasons)) {
+                $analysis[] = "**Detected Suspicious Features**:";
+                $analysis[] = "• " . implode(", ", $detectedFeatures);
+                $analysis[] = "";
+                $analysis[] = "**Why this is flagged as phishing**:";
+                foreach ($reasons as $reason) {
+                    $analysis[] = "• " . $reason;
                 }
+        } else {
+                $analysis[] = "**AI Analysis**: Machine learning model detected suspicious patterns in this URL.";
+                $analysis[] = "**Reason**: Our AI model identified patterns commonly associated with phishing attacks.";
+            }
+            
+			} else {
+				// Only show SAFE if SSL is at least minimally valid; otherwise show a cautionary verdict
+				if ($sslScore < 15) {
+					$analysis[] = "⚠️ **POTENTIALLY UNSAFE**: SSL issues detected; connection may not be secure.";
+				} else {
+					$analysis[] = "✅ **SAFE**: This URL appears to be legitimate and safe to visit.";
+				}
+				
+				// List the security features that make it safe
+				$safeFeatures = [];
+				if (isset($features['Uses HTTPS']) && $features['Uses HTTPS'] === 'Yes' && $sslScore >= 15) {
+					$safeFeatures[] = "Secure HTTPS connection";
+				}
+            if (isset($features['Contains IP Address']) && $features['Contains IP Address'] === 'No') {
+                $safeFeatures[] = "Uses proper domain name (not IP address)";
+            }
+            if (isset($features['Contains Special Chars']) && $features['Contains Special Chars'] === 'No') {
+                $safeFeatures[] = "No suspicious special characters";
+            }
+            if (isset($features['Contains Random String']) && $features['Contains Random String'] === 'No') {
+                $safeFeatures[] = "No random strings detected";
+            }
+            if (isset($features['Suspicious Words']) && $features['Suspicious Words'] == 0) {
+                $safeFeatures[] = "No suspicious keywords detected";
+            }
+            if (isset($features['Dots in Domain']) && $features['Dots in Domain'] <= 2) {
+                $safeFeatures[] = "Normal domain structure";
+            }
+            if (isset($features['Suspicious TLD']) && $features['Suspicious TLD'] === 'No') {
+                $safeFeatures[] = "Uses legitimate top-level domain";
+            }
+            if (isset($features['Has Multiple Subdomains']) && $features['Has Multiple Subdomains'] === 'No') {
+                $safeFeatures[] = "Normal subdomain structure";
+            }
+            if (isset($features['Contains Brand Name']) && $features['Contains Brand Name'] === 'No') {
+                $safeFeatures[] = "No brand name impersonation detected";
+            }
+            if (isset($features['Contains @ Symbol']) && $features['Contains @ Symbol'] === 'No') {
+                $safeFeatures[] = "No suspicious @ symbols";
+            }
+            if (isset($features['Contains Numbers in Domain']) && $features['Contains Numbers in Domain'] === 'No') {
+                $safeFeatures[] = "No suspicious numbers in domain";
+            }
+            
+            if ($isLegitimateDomain) {
+                $analysis[] = "**Additional Trust Factor**: Domain is in our trusted legitimate domains list.";
+            }
+            
+            if (!empty($safeFeatures)) {
+                $analysis[] = "**Security Features Detected**:";
+                foreach ($safeFeatures as $feature) {
+                    $analysis[] = "• " . $feature;
+                }
+            } else {
+                $analysis[] = "**Reason**: No suspicious patterns detected by our AI analysis.";
             }
         }
+        
+        // NEW: Add SSL Certificate Analysis
+        $analysis[] = "";
+        $analysis[] = "**SSL Certificate Analysis**:";
+        $analysis[] = $sslAnalysis;
+        
+        // 2. Educational Domain Analysis
+        if ($this->isEducationalDomain($domain)) {
+            if (stripos($domain, '.edu.so') !== false) {
+                if ($this->verifySomaliEducationalDomain($domain)) {
+                    $analysis[] = "🎓 **EDUCATIONAL INSTITUTION**: This is a verified Somali educational domain.";
+                    $analysis[] = "📚 **Domain Type**: University/Educational Institution in Somalia";
+                    $analysis[] = "🔒 **Security**: Educational domains are generally safe and legitimate.";
+                } else {
+                    $analysis[] = "⚠️ **UNKNOWN EDUCATIONAL DOMAIN**: This .edu.so domain is not in our verified list.";
+                    $analysis[] = "🔍 **Recommendation**: Verify this institution independently before proceeding.";
+                }
+            } else {
+                $analysis[] = "🎓 **EDUCATIONAL DOMAIN**: This appears to be a legitimate educational institution.";
+                $analysis[] = "🔒 **Security**: Educational domains are generally safe and legitimate.";
+            }
+        }
+        
+			// 3. Security Features Analysis
+			if (isset($features['Uses HTTPS']) && $features['Uses HTTPS'] === 'Yes') {
+				if ($sslScore >= 15) {
+					$analysis[] = "🔒 **HTTPS**: Secure connection detected (valid certificate)";
+				} else {
+					$analysis[] = "⚠️ **HTTPS**: Present but certificate invalid or not detected";
+				}
+			} else {
+				$analysis[] = "⚠️ **HTTP**: Not using secure connection (security risk)";
+			}
         
         // 4. Recommendations
         if ($isPhishing) {
             $analysis[] = "**Recommendations**:";
-            $analysis[] = "• Do not visit this URL";
+            $analysis[] = "• Do not visit this URL under any circumstances";
             $analysis[] = "• Do not enter any personal information";
             $analysis[] = "• Report this URL to your IT security team";
             $analysis[] = "• Consider adding this domain to your blacklist";
-        } else {
-            $analysis[] = "**Recommendations**:";
-            if ($isLegitimateDomain) {
-                $analysis[] = "• This URL belongs to a known legitimate website";
-                $analysis[] = "• Safe to visit and use normally";
-                $analysis[] = "• Always verify you're on the correct domain";
-            } else {
-                $analysis[] = "• This URL appears safe to visit";
-                $analysis[] = "• Always verify the domain name carefully";
-                $analysis[] = "• Check for HTTPS security certificate";
-            }
-        }
+            $analysis[] = "• If you already visited this URL, change your passwords immediately";
+		} else {
+			$analysis[] = "**Recommendations**:";
+			if ($isLegitimateDomain && $sslScore >= 15) {
+				$analysis[] = "• This URL belongs to a known legitimate website";
+				$analysis[] = "• Safe to visit and use normally";
+				$analysis[] = "• Always verify you're on the correct domain";
+			} else {
+				if ($sslScore < 15) {
+					$analysis[] = "• Do not enter sensitive information; SSL certificate is missing or invalid";
+					$analysis[] = "• Verify the site's certificate details in your browser";
+				} else {
+					$analysis[] = "• This URL appears safe to visit";
+				}
+				$analysis[] = "• Always verify the domain name carefully";
+				$analysis[] = "• Check for HTTPS security certificate";
+				$analysis[] = "• Be cautious with any login forms";
+			}
+		}
         
         return implode("\n\n", $analysis);
     }
@@ -1530,6 +1404,10 @@ Only return the JSON, no other text.";
         // IMPROVED: Special characters detection - only truly suspicious ones
         $suspiciousChars = preg_match('/[^a-zA-Z0-9\-\._~:\/?#\[\]@!$&\'()*+,;=]/', $url);
         $features['Contains Special Chars'] = $suspiciousChars ? 'Yes' : 'No';
+        
+        // URL Depth calculation
+        $pathSegments = array_filter(explode('/', $path));
+        $features['URL Depth'] = count($pathSegments);
         
         // IMPROVED: Random string detection - only very long random strings
         $randomStringPattern = '/[a-z0-9]{15,}/'; // Increased from 10 to 15
@@ -1618,6 +1496,9 @@ Only return the JSON, no other text.";
         // Entropy Score
         $features['Entropy Score'] = $this->calculateEntropy($domain);
         
+        // Add URL to features for reference
+        $features['url'] = $url;
+        
         return $features;
     }
     
@@ -1642,6 +1523,11 @@ Only return the JSON, no other text.";
             'vrc.com', 'vrc.net', 'vrchat.com', 'vrchat.net', 'vrc.com', 'vrc.net'
         ];
         
+        // Check for government domains (.gov, .gov.so, etc.)
+        if ($this->isGovernmentDomain($domain)) {
+            return true;
+        }
+        
         // Check if domain is in legitimate list
         foreach ($legitimateDomains as $legitDomain) {
             if (strcasecmp($domain, $legitDomain) === 0) {
@@ -1658,7 +1544,109 @@ Only return the JSON, no other text.";
             }
         }
         
+        // Check for educational domains (.edu.so, .edu, etc.)
+        if ($this->isEducationalDomain($domain)) {
+            return true;
+        }
+        
         return false;
+    }
+    
+    private function isGovernmentDomain($domain) {
+        // Check for government TLDs
+        $governmentTLDs = ['.gov', '.gov.so', '.gov.uk', '.gov.au', '.gov.cn', '.gov.in', '.gov.us'];
+        
+        foreach ($governmentTLDs as $tld) {
+            if (stripos($domain, $tld) !== false) {
+                // Additional verification for .gov.so domains
+                if (stripos($domain, '.gov.so') !== false) {
+                    return $this->verifySomaliGovernmentDomain($domain);
+                }
+                return true; // Other government domains are generally legitimate
+            }
+        }
+        
+        return false;
+    }
+    
+    private function isEducationalDomain($domain) {
+        // Check for educational TLDs
+        $educationalTLDs = ['.edu', '.edu.so', '.ac.uk', '.edu.au', '.edu.cn', '.edu.in'];
+        
+        foreach ($educationalTLDs as $tld) {
+            if (stripos($domain, $tld) !== false) {
+                // Additional verification for .edu.so domains
+                if (stripos($domain, '.edu.so') !== false) {
+                    return $this->verifySomaliEducationalDomain($domain);
+                }
+                return true; // Other educational domains are generally legitimate
+            }
+        }
+        
+        return false;
+    }
+    
+    private function verifySomaliEducationalDomain($domain) {
+        // Known legitimate Somali educational institutions
+        $somaliUniversities = [
+            'just.edu.so', 'simad.edu.so', 'amoud.edu.so', 'puntlandstate.edu.so',
+            'benadir.edu.so', 'mogadishu.edu.so', 'hargeisa.edu.so', 'bosaso.edu.so',
+            'kismayo.edu.so', 'garowe.edu.so', 'galkayo.edu.so', 'berbera.edu.so',
+            'nugaal.edu.so', 'eelo.edu.so', 'sanaag.edu.so', 'togdheer.edu.so',
+            'awdal.edu.so', 'maroodijeex.edu.so', 'sool.edu.so', 'bari.edu.so'
+        ];
+        
+        // Check if domain matches known Somali universities
+        foreach ($somaliUniversities as $university) {
+            if (strcasecmp($domain, $university) === 0 || 
+                strcasecmp($domain, 'www.' . $university) === 0) {
+                return true;
+            }
+        }
+        
+        // For unknown .edu.so domains, check for educational keywords
+        $educationalKeywords = ['university', 'college', 'institute', 'academy', 'school', 'education'];
+        $domainLower = strtolower($domain);
+        
+        foreach ($educationalKeywords as $keyword) {
+            if (strpos($domainLower, $keyword) !== false) {
+                return true;
+            }
+        }
+        
+        return false; // Unknown .edu.so domain
+    }
+    
+    private function verifySomaliGovernmentDomain($domain) {
+        // Known legitimate Somali government domains
+        $somaliGovernmentDomains = [
+            'gov.so', 'somali.gov.so', 'federal.gov.so', 'puntland.gov.so', 'somaliland.gov.so',
+            'galmudug.gov.so', 'hirshabelle.gov.so', 'southwest.gov.so', 'jubaland.gov.so',
+            'banadir.gov.so', 'mogadishu.gov.so', 'hargeisa.gov.so', 'bosaso.gov.so',
+            'kismayo.gov.so', 'garowe.gov.so', 'galkayo.gov.so', 'berbera.gov.so',
+            'nugaal.gov.so', 'eelo.gov.so', 'sanaag.gov.so', 'togdheer.gov.so',
+            'awdal.gov.so', 'maroodijeex.gov.so', 'sool.gov.so', 'bari.gov.so'
+        ];
+        
+        // Check if domain matches known Somali government domains
+        foreach ($somaliGovernmentDomains as $govDomain) {
+            if (strcasecmp($domain, $govDomain) === 0 || 
+                strcasecmp($domain, 'www.' . $govDomain) === 0) {
+                return true;
+            }
+        }
+        
+        // For unknown .gov.so domains, check for government keywords
+        $governmentKeywords = ['government', 'ministry', 'department', 'office', 'service', 'portal'];
+        $domainLower = strtolower($domain);
+        
+        foreach ($governmentKeywords as $keyword) {
+            if (strpos($domainLower, $keyword) !== false) {
+                return true;
+            }
+        }
+        
+        return true; // All .gov.so domains are considered legitimate government domains
     }
 
     private function hasSuspiciousTLD($domain) {
@@ -1705,19 +1693,47 @@ Only return the JSON, no other text.";
     }
 
     private function runPredictionModel($features) {
-        // Simple rule-based prediction (replace with machine learning model)
+        // Enhanced prediction model with SSL and content analysis
         $score = 0;
+        $maxScore = 0;
         
-        if ($features['URL Length'] > 100) $score += 0.3;
-        if ($features['Dots in Domain'] > 3) $score += 0.2;
-        if ($features['Contains IP Address'] === 'Yes') $score += 0.4;
-        if ($features['Contains @ Symbol'] === 'Yes') $score += 0.4;
-        if ($features['URL Depth'] > 4) $score += 0.2;
-        if ($features['Suspicious Words'] > 2) $score += 0.3;
+        // High risk indicators (reduced weights)
+        if ($features['Contains IP Address'] === 'Yes') { $score += 0.2; $maxScore += 0.2; }
+        if ($features['Contains @ Symbol'] === 'Yes') { $score += 0.2; $maxScore += 0.2; }
+        if ($features['Suspicious TLD'] === 'Yes') { $score += 0.15; $maxScore += 0.15; }
+        
+        // Medium risk indicators (reduced weights)
+        if ($features['URL Length'] > 100) { $score += 0.1; $maxScore += 0.1; }
+        if ($features['Dots in Domain'] > 3) { $score += 0.1; $maxScore += 0.1; }
+        if ($features['URL Depth'] > 4) { $score += 0.05; $maxScore += 0.05; }
+        if ($features['Suspicious Words'] > 2) { $score += 0.1; $maxScore += 0.1; }
+        if ($features['Contains Brand Name'] === 'Yes') { $score += 0.1; $maxScore += 0.1; }
+        
+        // Low risk indicators (reduced weights)
+        if ($features['Contains Special Chars'] === 'Yes') { $score += 0.05; $maxScore += 0.05; }
+        if ($features['Contains Random String'] === 'Yes') { $score += 0.05; $maxScore += 0.05; }
+        
+        // NEW: SSL validation (reduce risk for good SSL; increase risk for poor/missing SSL)
+        $domain = parse_url(($features['url'] ?? ''), PHP_URL_HOST);
+        if ($domain) {
+            $sslScore = $this->validateSSL($domain);
+            if ($sslScore >= 40) { $score -= 0.05; }
+            elseif ($sslScore >= 25) { $score -= 0.03; }
+            elseif ($sslScore >= 15) { $score -= 0.01; }
+            else { $score += 0.10; }
+        }
+        
+        // Do not allow negative risk score
+        if ($score < 0) { $score = 0; }
+        
+        // Calculate final score
+        $finalScore = ($maxScore > 0) ? ($score / $maxScore) : 0;
         
         return [
-            'is_phishing' => $score > 0.6,
-            'confidence' => $score
+            'is_phishing' => $finalScore > 0.25, // Lowered threshold for phishing
+            'score' => $finalScore,
+            'confidence' => abs($finalScore),
+            'legitimacy_score' => max(0, 1 - $finalScore)
         ];
     }
 
@@ -2216,15 +2232,6 @@ Only return the JSON, no other text.";
             'Nameservers' => 'Unknown'
         ];
         
-        // Try to get comprehensive WHOIS data from multiple sources
-        $comprehensiveData = $this->getComprehensiveWhoisData($domain);
-        if ($comprehensiveData) {
-            $whoisData = array_merge($whoisData, $comprehensiveData);
-            error_log("Comprehensive WHOIS data found for $domain: " . json_encode($comprehensiveData));
-        } else {
-            error_log("No comprehensive WHOIS data found for $domain");
-        }
-        
         try {
             // 1. ALWAYS get nameservers from DNS (this almost never fails)
             $nsRecords = dns_get_record($domain, DNS_NS);
@@ -2237,16 +2244,6 @@ Only return the JSON, no other text.";
                 }
                 if (!empty($nameservers)) {
                     $whoisData['Nameservers'] = implode(', ', $nameservers);
-                    error_log("Found nameservers for $domain: " . $whoisData['Nameservers']);
-                }
-            }
-            
-            // Try to get better nameservers if the first method failed
-            if ($whoisData['Nameservers'] === 'Unknown') {
-                $betterNameservers = $this->getBetterNameservers($domain);
-                if ($betterNameservers) {
-                    $whoisData['Nameservers'] = $betterNameservers;
-                    error_log("Found better nameservers for $domain: " . $betterNameservers);
                 }
             }
             
@@ -2704,23 +2701,21 @@ Only return the JSON, no other text.";
             
             $stmt = $pdo->prepare("
                 INSERT INTO url_scans (
-                    url, domain, is_phishing, confidence_score, 
-                    features, expert_analysis, whois_info, 
-                    scan_timestamp, user_id, is_admin_scan
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    url, user_id, is_phishing, confidence_score, 
+                    scan_date, risk_level, features, expert_analysis, whois_info
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             ");
             
             $stmt->execute([
                 $scanResult['url'],
-                $scanResult['domain'],
+                $scanResult['user_id'],
                 $scanResult['is_phishing'] ? 1 : 0,
                 $scanResult['confidence_score'],
+                $scanResult['scan_timestamp'],
+                $scanResult['risk_level'] ?? 'UNKNOWN',
                 json_encode($scanResult['features']),
                 $scanResult['expert_analysis'],
-                json_encode($scanResult['whois_info']),
-                $scanResult['scan_timestamp'],
-                $scanResult['user_id'],
-                $scanResult['is_admin_scan'] ? 1 : 0
+                json_encode($scanResult['whois_info'])
             ]);
             
             error_log("Scan saved to database with ID: " . $pdo->lastInsertId());
@@ -2789,29 +2784,38 @@ Only return the JSON, no other text.";
     }
 
     private function isPhishing($phishingResult) {
-        if (!$phishingResult) {
+        if ($phishingResult === null || $phishingResult === false || $phishingResult === '') {
             return false;
         }
-        
+        // If boolean true/false
+        if ($phishingResult === true) return true;
+        if ($phishingResult === false) return false;
+
         // Convert to lowercase for case-insensitive matching
         $result = strtolower(trim($phishingResult));
-        
+
         // Check for phishing indicators
-        if (preg_match('/phishing|unsafe|malicious|dangerous|suspicious/i', $result)) {
+        if (preg_match('/phishing|unsafe|malicious|dangerous|suspicious|1|true/i', $result)) {
             return true;
         }
-        
+
         // Check for safe indicators
-        if (preg_match('/safe|legitimate|trusted|secure/i', $result)) {
+        if (preg_match('/safe|legitimate|trusted|secure|0|false/i', $result)) {
             return false;
         }
-        
-        // Default to false if unclear
-        return false;
+
+        // Default: if not sure, err on the side of caution (treat as phishing)
+        return true;
     }
 
     private function autoAddToBlacklist($domain, $scanResult) {
         try {
+            // Don't blacklist legitimate domains
+            if ($this->isLegitimateDomain($domain)) {
+                error_log("Skipping auto-blacklist for legitimate domain: " . $domain);
+                return false;
+            }
+            
             $pdo = $this->getDatabaseConnection();
             
             // Check if domain is already blacklisted
@@ -2821,6 +2825,12 @@ Only return the JSON, no other text.";
             if ($stmt->fetch()) {
                 error_log("Domain already blacklisted: " . $domain);
                 return true; // Already blacklisted
+            }
+            
+            // Only auto-blacklist if confidence is very high (>80%) and it's not a legitimate domain
+            if ($scanResult['confidence_score'] < 80) {
+                error_log("Skipping auto-blacklist - confidence too low: " . $domain . " (" . $scanResult['confidence_score'] . "%)");
+                return false;
             }
             
             // Add to blacklist
@@ -2965,8 +2975,8 @@ Only return the JSON, no other text.";
         try {
             $pdo = $this->getDatabaseConnection();
             
+            // First, try to get data from scanned_domains table
             $query = "SELECT 
-                id,
                 domain,
                 first_scan_date,
                 last_scan_date,
@@ -3033,8 +3043,97 @@ Only return the JSON, no other text.";
 
             $stmt = $pdo->prepare($query);
             $stmt->execute($params);
+            $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            
+            // If no results from scanned_domains, get from url_scans
+            if (empty($results)) {
+                $query = "SELECT 
+                    domain,
+                    MIN(scan_date) as first_scan_date,
+                    MAX(scan_date) as last_scan_date,
+                    COUNT(*) as total_scans,
+                    SUM(is_phishing) as phishing_count,
+                    (COUNT(*) - SUM(is_phishing)) as safe_count,
+                    AVG(confidence_score) as average_confidence_score,
+                    'Unknown' as domain_age,
+                    'Unknown' as domain_registrar,
+                    'Unknown' as domain_status,
+                    CASE WHEN b.domain IS NOT NULL THEN 1 ELSE 0 END as is_blacklisted,
+                    NULL as blacklist_date,
+                    NULL as blacklist_reason,
+                    CASE 
+                        WHEN AVG(confidence_score) >= 75 THEN 'HIGH'
+                        WHEN AVG(confidence_score) >= 50 THEN 'MEDIUM'
+                        ELSE 'LOW'
+                    END as risk_level
+                FROM url_scans s
+                LEFT JOIN domain_blacklist b ON s.domain = b.domain
+                WHERE s.domain IS NOT NULL";
+                
+                // Apply filters to fallback query
+                if (!empty($filters['domain'])) {
+                    $query .= " AND s.domain LIKE ?";
+                    $params[] = '%' . $filters['domain'] . '%';
+                }
+                
+                if (!empty($filters['date_from'])) {
+                    $query .= " AND DATE(s.scan_date) >= ?";
+                    $params[] = $filters['date_from'];
+                }
+                
+                if (!empty($filters['date_to'])) {
+                    $query .= " AND DATE(s.scan_date) <= ?";
+                    $params[] = $filters['date_to'];
+                }
+                
+                if (!empty($filters['status'])) {
+                    if ($filters['status'] === 'phishing') {
+                        $query .= " AND s.is_phishing = 1";
+                    } elseif ($filters['status'] === 'safe') {
+                        $query .= " AND s.is_phishing = 0";
+                    } elseif ($filters['status'] === 'blacklisted') {
+                        $query .= " AND b.domain IS NOT NULL";
+                    }
+                }
+                
+                $query .= " GROUP BY s.domain";
+                
+                $params = [];
+                
+                // Add domain filter if provided
+                if (!empty($filters['domain'])) {
+                    $query .= " AND domain LIKE ?";
+                    $params[] = '%' . $filters['domain'] . '%';
+                }
 
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+                // Add date filter if provided
+                if (!empty($filters['date_from'])) {
+                    $query .= " AND DATE(scan_date) >= ?";
+                    $params[] = $filters['date_from'];
+                }
+                
+                if (!empty($filters['date_to'])) {
+                    $query .= " AND DATE(scan_date) <= ?";
+                    $params[] = $filters['date_to'];
+                }
+
+                // Add status filter if provided
+                if (!empty($filters['status'])) {
+                    if ($filters['status'] === 'phishing') {
+                        $query .= " HAVING SUM(is_phishing) > 0";
+                    } elseif ($filters['status'] === 'safe') {
+                        $query .= " HAVING SUM(is_phishing) = 0";
+                    }
+                }
+
+                $query .= " ORDER BY MAX(scan_date) DESC";
+
+                $stmt = $pdo->prepare($query);
+                $stmt->execute($params);
+                $results = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            }
+
+            return $results;
         } catch (\Exception $e) {
             error_log("Error getting scanned domains: " . $e->getMessage());
             return [];
@@ -3047,30 +3146,68 @@ Only return the JSON, no other text.";
             
             $stats = [];
             
-            // Total domains scanned
+            // First try to get stats from scanned_domains table
+            $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM scanned_domains");
+            $stmt->execute();
+            $totalDomains = $stmt->fetch(PDO::FETCH_ASSOC)['total'] ?? 0;
+            
+            if ($totalDomains > 0) {
+                // Use scanned_domains table
             $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM scanned_domains");
             $stmt->execute();
             $stats['total_domains'] = $stmt->fetch(PDO::FETCH_ASSOC)['total'] ?? 0;
             
-            // Domains with phishing detected
             $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM scanned_domains WHERE phishing_count > 0");
             $stmt->execute();
             $stats['phishing_domains'] = $stmt->fetch(PDO::FETCH_ASSOC)['total'] ?? 0;
             
-            // Blacklisted domains
+            $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM scanned_domains WHERE safe_count > 0");
+            $stmt->execute();
+            $stats['safe_domains'] = $stmt->fetch(PDO::FETCH_ASSOC)['total'] ?? 0;
+            
             $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM scanned_domains WHERE is_blacklisted = 1");
             $stmt->execute();
             $stats['blacklisted_domains'] = $stmt->fetch(PDO::FETCH_ASSOC)['total'] ?? 0;
             
-            // Total scans across all domains
             $stmt = $pdo->prepare("SELECT SUM(total_scans) as total FROM scanned_domains");
             $stmt->execute();
             $stats['total_scans'] = $stmt->fetch(PDO::FETCH_ASSOC)['total'] ?? 0;
             
-            // Average confidence score
             $stmt = $pdo->prepare("SELECT AVG(average_confidence_score) as avg_score FROM scanned_domains");
             $stmt->execute();
             $stats['avg_confidence_score'] = round($stmt->fetch(PDO::FETCH_ASSOC)['avg_score'] ?? 0, 2);
+            } else {
+                // Use url_scans table
+                $stmt = $pdo->prepare("SELECT COUNT(DISTINCT domain) as total FROM url_scans WHERE domain IS NOT NULL");
+                $stmt->execute();
+                $stats['total_domains'] = $stmt->fetch(PDO::FETCH_ASSOC)['total'] ?? 0;
+                
+                $stmt = $pdo->prepare("SELECT COUNT(DISTINCT domain) as total FROM url_scans WHERE domain IS NOT NULL AND is_phishing = 1");
+                $stmt->execute();
+                $stats['phishing_domains'] = $stmt->fetch(PDO::FETCH_ASSOC)['total'] ?? 0;
+                
+                // Count safe domains (domains that are NOT phishing)
+                $stmt = $pdo->prepare("
+                    SELECT COUNT(DISTINCT domain) as total 
+                    FROM url_scans 
+                    WHERE domain IS NOT NULL 
+                    AND is_phishing = 0
+                ");
+                $stmt->execute();
+                $stats['safe_domains'] = $stmt->fetch(PDO::FETCH_ASSOC)['total'] ?? 0;
+                
+                $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM domain_blacklist");
+                $stmt->execute();
+                $stats['blacklisted_domains'] = $stmt->fetch(PDO::FETCH_ASSOC)['total'] ?? 0;
+                
+                $stmt = $pdo->prepare("SELECT COUNT(*) as total FROM url_scans");
+                $stmt->execute();
+                $stats['total_scans'] = $stmt->fetch(PDO::FETCH_ASSOC)['total'] ?? 0;
+                
+                $stmt = $pdo->prepare("SELECT AVG(confidence_score) as avg_score FROM url_scans");
+                $stmt->execute();
+                $stats['avg_confidence_score'] = round($stmt->fetch(PDO::FETCH_ASSOC)['avg_score'] ?? 0, 2);
+            }
             
             return $stats;
         } catch (\Exception $e) {
@@ -3154,71 +3291,311 @@ Only return the JSON, no other text.";
             return 0;
         }
     }
-
-    public function getScannedDomainById($id) {
+    
+    public function syncBlacklistStatus() {
         try {
             $pdo = $this->getDatabaseConnection();
             
-            $query = "SELECT 
-                id,
-                domain,
-                first_scan_date,
-                last_scan_date,
-                total_scans,
-                phishing_count,
-                safe_count,
-                average_confidence_score,
-                domain_age,
-                domain_registrar,
-                domain_status,
-                is_blacklisted,
-                blacklist_date,
-                blacklist_reason,
-                last_scan_result,
-                whois_info,
-                CASE 
-                    WHEN average_confidence_score >= 75 THEN 'HIGH'
-                    WHEN average_confidence_score >= 50 THEN 'MEDIUM'
-                    ELSE 'LOW'
-                END as risk_level
-            FROM scanned_domains 
-            WHERE id = ?";
+            // Get all domains from scanned_domains
+            $stmt = $pdo->prepare("SELECT domain FROM scanned_domains");
+            $stmt->execute();
+            $domains = $stmt->fetchAll(PDO::FETCH_COLUMN);
             
-            $stmt = $pdo->prepare($query);
-            $stmt->execute([$id]);
+            $updatedCount = 0;
             
-            return $stmt->fetch(PDO::FETCH_ASSOC);
+            foreach ($domains as $domain) {
+                // Check if domain is blacklisted
+                $blacklistStmt = $pdo->prepare("SELECT id, added_at, reason FROM domain_blacklist WHERE domain = ?");
+                $blacklistStmt->execute([$domain]);
+                $blacklistInfo = $blacklistStmt->fetch(PDO::FETCH_ASSOC);
+                
+                $isBlacklisted = $blacklistInfo ? 1 : 0;
+                $blacklistDate = $blacklistInfo ? $blacklistInfo['added_at'] : null;
+                $blacklistReason = $blacklistInfo ? $blacklistInfo['reason'] : null;
+                
+                // Update scanned_domains with blacklist status
+                $updateStmt = $pdo->prepare("
+                    UPDATE scanned_domains SET 
+                        is_blacklisted = ?,
+                        blacklist_date = ?,
+                        blacklist_reason = ?
+                    WHERE domain = ?
+                ");
+                
+                $updateStmt->execute([
+                    $isBlacklisted,
+                    $blacklistDate,
+                    $blacklistReason,
+                    $domain
+                ]);
+                
+                $updatedCount++;
+            }
+            
+            error_log("Synced blacklist status for $updatedCount domains");
+            return $updatedCount;
+            
         } catch (\Exception $e) {
-            error_log("Error getting scanned domain by ID: " . $e->getMessage());
-            return false;
+            error_log("Error syncing blacklist status: " . $e->getMessage());
+            return 0;
         }
     }
 
-    public function getRecentScansByDomain($domain, $limit = 10) {
+    private function validateSSL($domain) {
+        $score = 0;
+        
         try {
-            $pdo = $this->getDatabaseConnection();
-            
-            $query = "SELECT 
-                id,
-                url,
-                scan_date,
-                confidence_score,
-                is_phishing,
-                scan_result,
-                user_id,
-                is_admin_scan
-            FROM url_scans 
-            WHERE domain = ? 
-            ORDER BY scan_date DESC 
-            LIMIT ?";
-            
-            $stmt = $pdo->prepare($query);
-            $stmt->execute([$domain, $limit]);
-            
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
-        } catch (\Exception $e) {
-            error_log("Error getting recent scans by domain: " . $e->getMessage());
-            return [];
+            // Check if domain has SSL certificate
+            if ($this->hasValidSSLCertificate($domain)) {
+                $score += 20;
+                
+                // Check certificate age
+                $certAge = $this->getSSLCertificateAge($domain);
+                if ($certAge > 30) {
+                    $score += 10; // Certificate older than 30 days is good
+                } elseif ($certAge > 7) {
+                    $score += 5;  // Certificate older than 7 days
+                }
+                
+                // Check if certificate is from reputable CA
+                if ($this->isSSLFromReputableCA($domain)) {
+                    $score += 10;
+                }
+                
+                // Check certificate expiration
+                if ($this->isSSLCertificateValid($domain)) {
+                    $score += 10;
+                }
+            }
+        } catch (Exception $e) {
+            error_log("SSL validation error for domain {$domain}: " . $e->getMessage());
         }
+        
+        return $score;
     }
+    
+    private function hasValidSSLCertificate($domain) {
+        try {
+            $context = stream_context_create([
+                'ssl' => [
+                    'capture_peer_cert' => true,
+                    'verify_peer' => false,
+                    'verify_peer_name' => false,
+                ]
+            ]);
+            
+            $client = @stream_socket_client(
+                "ssl://{$domain}:443", 
+                $errno, 
+                $errstr, 
+                10, 
+                STREAM_CLIENT_CONNECT, 
+                $context
+            );
+            
+            if ($client) {
+                $params = stream_context_get_params($client);
+                fclose($client);
+                return isset($params['options']['ssl']['peer_certificate']);
+            }
+        } catch (Exception $e) {
+            error_log("SSL certificate check failed for {$domain}: " . $e->getMessage());
+        }
+        
+        return false;
+    }
+    
+    private function getSSLCertificateAge($domain) {
+        try {
+            $context = stream_context_create([
+                'ssl' => [
+                    'capture_peer_cert' => true,
+                    'verify_peer' => false,
+                    'verify_peer_name' => false,
+                ]
+            ]);
+            
+            $client = @stream_socket_client(
+                "ssl://{$domain}:443", 
+                $errno, 
+                $errstr, 
+                10, 
+                STREAM_CLIENT_CONNECT, 
+                $context
+            );
+            
+            if ($client) {
+                $params = stream_context_get_params($client);
+                fclose($client);
+                
+                if (isset($params['options']['ssl']['peer_certificate'])) {
+                    $cert = $params['options']['ssl']['peer_certificate'];
+                    $certInfo = openssl_x509_parse($cert);
+                    
+                    if ($certInfo && isset($certInfo['validFrom_time_t'])) {
+                        $issueDate = $certInfo['validFrom_time_t'];
+                        $ageInDays = (time() - $issueDate) / (24 * 60 * 60);
+                        return max(0, $ageInDays);
+                    }
+                }
+            }
+        } catch (Exception $e) {
+            error_log("SSL certificate age check failed for {$domain}: " . $e->getMessage());
+        }
+        
+        return 0;
+    }
+    
+    private function isSSLFromReputableCA($domain) {
+        try {
+            $context = stream_context_create([
+                'ssl' => [
+                    'capture_peer_cert' => true,
+                    'verify_peer' => false,
+                    'verify_peer_name' => false,
+                ]
+            ]);
+            
+            $client = @stream_socket_client(
+                "ssl://{$domain}:443", 
+                $errno, 
+                $errstr, 
+                10, 
+                STREAM_CLIENT_CONNECT, 
+                $context
+            );
+            
+            if ($client) {
+                $params = stream_context_get_params($client);
+                fclose($client);
+                
+                if (isset($params['options']['ssl']['peer_certificate'])) {
+                    $cert = $params['options']['ssl']['peer_certificate'];
+                    $certInfo = openssl_x509_parse($cert);
+                    
+                    if ($certInfo && isset($certInfo['issuer']['O'])) {
+                        $issuer = $certInfo['issuer']['O'];
+                        
+                        // List of reputable Certificate Authorities
+                        $reputableCAs = [
+                            'DigiCert Inc', 'Let\'s Encrypt', 'Comodo CA Limited', 
+                            'GlobalSign nv-sa', 'GoDaddy.com, Inc.', 'Sectigo Limited',
+                            'Amazon', 'Google Trust Services', 'Microsoft Corporation',
+                            'Entrust, Inc.', 'Network Solutions L.L.C.', 'Thawte, Inc.',
+                            'VeriSign, Inc.', 'GeoTrust Inc.', 'RapidSSL', 'SSL.com',
+                            'Certum', 'Actalis', 'Buypass', 'AC Camerfida SA'
+                        ];
+                        
+                        foreach ($reputableCAs as $ca) {
+                            if (stripos($issuer, $ca) !== false) {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception $e) {
+            error_log("SSL CA check failed for {$domain}: " . $e->getMessage());
+        }
+        
+        return false;
+    }
+    
+    private function isSSLCertificateValid($domain) {
+        try {
+            $context = stream_context_create([
+                'ssl' => [
+                    'capture_peer_cert' => true,
+                    'verify_peer' => false,
+                    'verify_peer_name' => false,
+                ]
+            ]);
+            
+            $client = @stream_socket_client(
+                "ssl://{$domain}:443", 
+                $errno, 
+                $errstr, 
+                10, 
+                STREAM_CLIENT_CONNECT, 
+                $context
+            );
+            
+            if ($client) {
+                $params = stream_context_get_params($client);
+                fclose($client);
+                
+                if (isset($params['options']['ssl']['peer_certificate'])) {
+                    $cert = $params['options']['ssl']['peer_certificate'];
+                    $certInfo = openssl_x509_parse($cert);
+                    
+                    if ($certInfo && isset($certInfo['validTo_time_t'])) {
+                        $expiryDate = $certInfo['validTo_time_t'];
+                        $currentTime = time();
+                        
+                        // Certificate is valid if it hasn't expired and expires in more than 7 days
+                        return ($expiryDate > $currentTime) && (($expiryDate - $currentTime) > (7 * 24 * 60 * 60));
+                    }
+                }
+            }
+        } catch (Exception $e) {
+            error_log("SSL certificate validity check failed for {$domain}: " . $e->getMessage());
+        }
+        
+        return false;
+    }
+
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+
+    private function getSSLAnalysis($domain, $sslScore) {
+        $analysis = [];
+        
+        if ($sslScore >= 40) {
+            $analysis[] = "🔒 **Excellent SSL Security**: " . $sslScore . "/50 points";
+            $analysis[] = "• Valid SSL certificate detected";
+            $analysis[] = "• Certificate from reputable Certificate Authority";
+            $analysis[] = "• Certificate is valid and not expired";
+            $analysis[] = "• Certificate age indicates established security";
+        } elseif ($sslScore >= 25) {
+            $analysis[] = "🔒 **Good SSL Security**: " . $sslScore . "/50 points";
+            $analysis[] = "• Valid SSL certificate detected";
+            $analysis[] = "• Certificate appears to be from trusted source";
+        } elseif ($sslScore >= 15) {
+            $analysis[] = "⚠️ **Basic SSL Security**: " . $sslScore . "/50 points";
+            $analysis[] = "• SSL certificate detected but with some concerns";
+            $analysis[] = "• Consider checking certificate details";
+        } else {
+            $analysis[] = "❌ **Poor SSL Security**: " . $sslScore . "/50 points";
+            $analysis[] = "• No valid SSL certificate detected";
+            $analysis[] = "• Website may not be using secure connection";
+            $analysis[] = "• This is a significant security concern";
+        }
+        
+        return implode("\n", $analysis);
+    }
+    
+
 } 

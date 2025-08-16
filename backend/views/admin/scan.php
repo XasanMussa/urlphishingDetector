@@ -211,9 +211,8 @@
                     // Main scan result display
                     $isPhishing = isset($scanResult['is_phishing']) ? (bool)$scanResult['is_phishing'] : false;
                     $confidenceScore = $scanResult['confidence_score'] ?? 0;
-                            $riskLevel = $isPhishing ? 'HIGH' : 'LOW';
-                            $badgeClass = $isPhishing ? 'bg-danger' : 'bg-success';
-                            $badgeText = $isPhishing ? 'PHISHING DETECTED' : 'SAFE URL';
+                    $badgeClass = $isPhishing ? 'bg-danger' : 'bg-success';
+                    $badgeText = $isPhishing ? 'PHISHING' : 'SAFE';
                         ?>
 
                     <div class="scan-result">
@@ -228,13 +227,6 @@
                             </div>
                             <div class="result-content">
                                 <h1 class="result-title"><?php echo $badgeText; ?></h1>
-                                <div class="confidence-display">
-                                    <div class="confidence-label">Confidence Rate</div>
-                                    <div class="confidence-value"><?php echo $confidenceScore; ?>%</div>
-                                    <div class="confidence-bar">
-                                        <div class="confidence-fill" style="width: <?php echo $confidenceScore; ?>%"></div>
-                                    </div>
-                                </div>
                             </div>
                         </div>
 
@@ -248,7 +240,6 @@
                                 <h4><i class="fas fa-shield-alt"></i> Domain Auto-Blacklisted</h4>
                                 <p><?php echo htmlspecialchars($scanResult['blacklist_message'] ?? 'Domain automatically added to blacklist.'); ?></p>
                                 <div class="notification-details">
-                                    <span><i class="fas fa-percentage"></i> Confidence: <?php echo $confidenceScore; ?>%</span>
                                     <span><i class="fas fa-clock"></i> <?php echo date('M d, Y H:i:s'); ?></span>
                                 </div>
                             </div>
@@ -267,10 +258,12 @@
                             <h4><i class="fas fa-info-circle"></i> WHOIS Information</h4>
                             <div class="whois-grid">
                                 <?php foreach ($scanResult['whois_info'] as $key => $value): ?>
+                                <?php if ($value !== 'Unknown' && $value !== null && $value !== ''): ?>
                                 <div class="whois-item">
                                     <strong><?php echo htmlspecialchars($key); ?>:</strong> 
                                     <span><?php echo htmlspecialchars($value); ?></span>
                                 </div>
+                                <?php endif; ?>
                                 <?php endforeach; ?>
                             </div>
                         </div>
@@ -345,34 +338,36 @@
                                     </div>
                         <?php endif; ?>
 
-                        <!-- Suspicious Patterns -->
-                        <?php
-                        $suspiciousKeys = ['Contains Random String', 'Brand Name Count', 'Suspicious Words'];
-                        $hasSuspicious = false;
-                        foreach ($suspiciousKeys as $key) {
-                            if (isset($features[$key]) && $features[$key] !== 'N/A' && $features[$key] !== null && $features[$key] !== '' && $features[$key] > 0) {
-                                $hasSuspicious = true;
-                                break;
-                            }
+                                                <!-- Suspicious Patterns - HIDDEN -->
+                    <?php
+                    /*
+                    $suspiciousKeys = ['Contains Random String', 'Brand Name Count', 'Suspicious Words'];
+                    $hasSuspicious = false;
+                    foreach ($suspiciousKeys as $key) {
+                        if (isset($features[$key]) && $features[$key] !== 'N/A' && $features[$key] !== null && $features[$key] !== '' && $features[$key] > 0) {
+                            $hasSuspicious = true;
+                            break;
                         }
-                        ?>
-                        <?php if ($hasSuspicious): ?>
-                        <div class="info-card">
+                    }
+                    */
+                    ?>
+                    <?php /* if ($hasSuspicious): ?>
+                    <div class="info-card">
                             <h4><i class="fas fa-exclamation-triangle"></i> Suspicious Patterns</h4>
-                            <div class="analysis-grid">
-                                <?php foreach ($suspiciousKeys as $key): ?>
-                                <?php if (isset($features[$key]) && $features[$key] !== 'N/A' && $features[$key] !== null && $features[$key] !== ''): ?>
-                                <div class="analysis-item">
-                                    <strong><?php echo htmlspecialchars($key); ?>:</strong> 
-                                    <span class="<?php echo $features[$key] > 0 ? 'text-danger' : 'text-success'; ?>">
-                                        <?php echo htmlspecialchars($features[$key]); ?>
-                                    </span>
+                        <div class="analysis-grid">
+                            <?php foreach ($suspiciousKeys as $key): ?>
+                            <?php if (isset($features[$key]) && $features[$key] !== 'N/A' && $features[$key] !== null && $features[$key] !== ''): ?>
+                            <div class="analysis-item">
+                                <strong><?php echo htmlspecialchars($key); ?>:</strong> 
+                                <span class="<?php echo $features[$key] > 0 ? 'text-danger' : 'text-success'; ?>">
+                                    <?php echo htmlspecialchars($features[$key]); ?>
+                                </span>
                                 </div>
-                                            <?php endif; ?>
-                                                    <?php endforeach; ?>
-                                    </div>
+                            <?php endif; ?>
+                            <?php endforeach; ?>
                                 </div>
-                                <?php endif; ?>
+                                </div>
+                    <?php endif; */ ?>
 
                         <!-- Add to Blacklist Form -->
                         <?php if ($isPhishing): ?>
@@ -650,7 +645,7 @@
                     }
                     </script>
                 <?php endif; ?>
-                <!-- <div class="scan-info">
+                <div class="scan-info">
                     <h3><i class="fas fa-info-circle me-2"></i> About URL Scanning</h3>
                     <p class="mb-3">Our advanced URL scanning service checks for various phishing indicators including:</p>
                     <ul>
@@ -663,7 +658,7 @@
                         <li>Brand name and keyword analysis</li>
                     </ul>
                     <p class="mb-0"><strong>Note:</strong> The scan may take a few moments to complete. Please be patient while we analyze the URL thoroughly.</p>
-                </div> -->
+                </div>
             </div>
         </div>
     </div>

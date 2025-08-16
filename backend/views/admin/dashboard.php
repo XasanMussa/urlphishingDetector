@@ -161,6 +161,7 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
         .stat-card.total-users i { color: var(--primary-color); }
         .stat-card.total-scans i { color: var(--info-color); }
         .stat-card.phishing-detected i { color: var(--danger-color); }
+        .stat-card.safe-domains i { color: var(--success-color); }
         .stat-card.blacklisted-domains i { color: var(--warning-color); }
     </style>
 </head>
@@ -217,14 +218,19 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
                     <p><?php echo $totalUsers; ?></p>
                 </div>
                 <div class="stat-card total-scans">
-                    <i class="fas fa-chart-line"></i>
-                    <h3>Total Scans</h3>
-                    <p><?php echo $totalScans; ?></p>
+                    <i class="fas fa-globe"></i>
+                    <h3>Total Domains</h3>
+                    <p><?php echo $totalDomains; ?></p>
                 </div>
                 <div class="stat-card phishing-detected">
                     <i class="fas fa-exclamation-triangle"></i>
-                <h3>Phishing Detected</h3>
-                    <p><?php echo $phishingScans; ?></p>
+                    <h3>Phishing Domains</h3>
+                    <p><?php echo $phishingDomains; ?></p>
+                </div>
+                <div class="stat-card safe-domains">
+                    <i class="fas fa-shield-alt"></i>
+                    <h3>Safe Domains</h3>
+                    <p><?php echo $safeDomains; ?></p>
                 </div>
                 <div class="stat-card blacklisted-domains">
                     <i class="fas fa-ban"></i>

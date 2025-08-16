@@ -1,7 +1,7 @@
 <?php
 // admin/report_details.php
-if (!isset($domain)) {
-    echo '<div class="alert alert-danger">Domain report not found.</div>';
+if (!isset($report)) {
+    echo '<div class="alert alert-danger">Report not found.</div>';
     return;
 }
 ?>
@@ -243,246 +243,6 @@ if (!isset($domain)) {
         .confidence-medium { color: var(--warning-color); }
         .confidence-low { color: var(--success-color); }
 
-        /* Domain Overview Styles */
-        .domain-overview {
-            background: white;
-            border-radius: 15px;
-            padding: 1.5rem;
-            margin-bottom: 2rem;
-            box-shadow: var(--shadow-medium);
-            border: 1px solid var(--border-color);
-        }
-
-        .domain-overview h3 {
-            color: var(--dark-color);
-            margin-bottom: 1.5rem;
-            font-weight: 600;
-            font-size: 1.3rem;
-        }
-
-        .overview-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-            gap: 1.5rem;
-        }
-
-        .overview-card {
-            background: linear-gradient(135deg, #f8f9fc 0%, #e8f2ff 100%);
-            border-radius: 12px;
-            padding: 1.5rem;
-            border: 1px solid var(--border-color);
-            transition: all 0.3s ease;
-        }
-
-        .overview-card:hover {
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-medium);
-        }
-
-        .card-header {
-            display: flex;
-            align-items: center;
-            gap: 0.75rem;
-            margin-bottom: 1rem;
-        }
-
-        .card-header i {
-            font-size: 1.2rem;
-            color: var(--primary-color);
-        }
-
-        .card-header h4 {
-            margin: 0;
-            font-size: 1rem;
-            font-weight: 600;
-            color: var(--dark-color);
-        }
-
-        .card-content {
-            font-size: 1.1rem;
-        }
-
-        /* Scan Statistics Styles */
-        .scan-statistics {
-            background: white;
-            border-radius: 15px;
-            padding: 1.5rem;
-            margin-bottom: 2rem;
-            box-shadow: var(--shadow-medium);
-            border: 1px solid var(--border-color);
-        }
-
-        .scan-statistics h3 {
-            color: var(--dark-color);
-            margin-bottom: 1.5rem;
-            font-weight: 600;
-            font-size: 1.3rem;
-        }
-
-        .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-            gap: 1.5rem;
-        }
-
-        .stat-card {
-            display: flex;
-            align-items: center;
-            gap: 1rem;
-            padding: 1.5rem;
-            border-radius: 12px;
-            background: linear-gradient(135deg, #f8f9fc 0%, #e8f2ff 100%);
-            border: 1px solid var(--border-color);
-        }
-
-        .stat-icon {
-            width: 50px;
-            height: 50px;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 1.5rem;
-            color: white;
-        }
-
-        .stat-icon.safe {
-            background: linear-gradient(135deg, var(--success-color) 0%, #17a673 100%);
-        }
-
-        .stat-icon.phishing {
-            background: linear-gradient(135deg, var(--danger-color) 0%, #c82333 100%);
-        }
-
-        .stat-icon.blacklist {
-            background: linear-gradient(135deg, var(--warning-color) 0%, #e0a800 100%);
-        }
-
-        .stat-info h4 {
-            margin: 0 0 0.5rem 0;
-            font-size: 0.9rem;
-            color: var(--secondary-color);
-            font-weight: 500;
-        }
-
-        .stat-number {
-            font-size: 1.5rem;
-            font-weight: 700;
-            color: var(--dark-color);
-        }
-
-        .stat-text {
-            font-size: 1rem;
-            font-weight: 600;
-        }
-
-        /* Domain Information Styles */
-        .domain-info {
-            background: white;
-            border-radius: 15px;
-            padding: 1.5rem;
-            margin-bottom: 2rem;
-            box-shadow: var(--shadow-medium);
-            border: 1px solid var(--border-color);
-        }
-
-        .domain-info h3 {
-            color: var(--dark-color);
-            margin-bottom: 1.5rem;
-            font-weight: 600;
-            font-size: 1.3rem;
-        }
-
-        .info-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-            gap: 1rem;
-        }
-
-        .info-item {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 1rem;
-            background: #f8f9fc;
-            border-radius: 8px;
-            border: 1px solid var(--border-color);
-        }
-
-        .info-item label {
-            font-weight: 600;
-            color: var(--dark-color);
-        }
-
-        .info-item span {
-            color: var(--secondary-color);
-        }
-
-        /* Recent Scans Styles */
-        .recent-scans {
-            background: white;
-            border-radius: 15px;
-            padding: 1.5rem;
-            margin-bottom: 2rem;
-            box-shadow: var(--shadow-medium);
-            border: 1px solid var(--border-color);
-        }
-
-        .recent-scans h3 {
-            color: var(--dark-color);
-            margin-bottom: 1.5rem;
-            font-weight: 600;
-            font-size: 1.3rem;
-        }
-
-        .scans-table {
-            width: 100%;
-            border-collapse: collapse;
-            background: white;
-            border-radius: 12px;
-            overflow: hidden;
-            box-shadow: var(--shadow-light);
-        }
-
-        .scans-table th {
-            background: linear-gradient(135deg, var(--primary-color) 0%, #224abe 100%);
-            color: white;
-            padding: 1rem;
-            text-align: left;
-            font-weight: 600;
-            font-size: 0.9rem;
-        }
-
-        .scans-table td {
-            padding: 1rem;
-            border-bottom: 1px solid var(--border-color);
-            font-size: 0.9rem;
-        }
-
-        .scans-table tr:last-child td {
-            border-bottom: none;
-        }
-
-        .scans-table tr:hover {
-            background: #f8f9fc;
-        }
-
-        /* Actions Section Styles */
-        .actions-section {
-            background: white;
-            border-radius: 15px;
-            padding: 1.5rem;
-            box-shadow: var(--shadow-medium);
-            border: 1px solid var(--border-color);
-        }
-
-        .actions-section h3 {
-            color: var(--dark-color);
-            margin-bottom: 1rem;
-            font-weight: 600;
-            font-size: 1.2rem;
-        }
-
         /* Action Buttons Section */
         .action-buttons-section {
             margin-top: 2rem;
@@ -686,7 +446,7 @@ if (!isset($domain)) {
     <!-- Main Content -->
     <div class="main-content">
         <div class="top-navbar">
-            <h2><i class="fas fa-globe me-2"></i>Domain Report: <?php echo htmlspecialchars($domain['domain']); ?></h2>
+            <h2><i class="fas fa-file-alt me-2"></i>Scan Report Details</h2>
             <div class="user-info">
                 <span>Welcome, <?php echo htmlspecialchars($_SESSION['username'] ?? 'Admin'); ?></span>
                 <img src="https://ui-avatars.com/api/?name=<?php echo urlencode($_SESSION['username'] ?? 'Admin'); ?>&background=4e73df&color=fff" alt="User Avatar">
@@ -694,167 +454,104 @@ if (!isset($domain)) {
         </div>
 
         <div class="admin-section">
-            <!-- Domain Overview -->
-            <div class="domain-overview">
-                <h3><i class="fas fa-info-circle me-2"></i>Domain Overview</h3>
-                <div class="overview-grid">
-                    <div class="overview-card">
-                        <div class="card-header">
-                            <i class="fas fa-globe"></i>
-                            <h4>Domain</h4>
-                        </div>
-                        <div class="card-content">
-                            <strong><?php echo htmlspecialchars($domain['domain']); ?></strong>
-                        </div>
-                    </div>
-                    
-                    <div class="overview-card">
-                        <div class="card-header">
-                            <i class="fas fa-shield-alt"></i>
-                            <h4>Risk Level</h4>
-                        </div>
-                        <div class="card-content">
-                            <?php 
-                            $riskClass = strtolower($domain['risk_level']) === 'high' ? 'confidence-high' : 
-                                        (strtolower($domain['risk_level']) === 'medium' ? 'confidence-medium' : 'confidence-low');
-                            ?>
-                            <span class="confidence-score <?php echo $riskClass; ?>">
-                                <?php echo $domain['risk_level']; ?>
-                            </span>
-                        </div>
-                    </div>
-                    
-                    <div class="overview-card">
-                        <div class="card-header">
-                            <i class="fas fa-chart-line"></i>
-                            <h4>Average Confidence</h4>
-                        </div>
-                        <div class="card-content">
-                            <?php 
-                            $confidence = $domain['confidence_score'] ?? 0;
-                            $confidenceClass = $confidence >= 80 ? 'confidence-high' : ($confidence >= 50 ? 'confidence-medium' : 'confidence-low');
-                            ?>
-                            <span class="confidence-score <?php echo $confidenceClass; ?>">
-                                <?php echo number_format($domain['average_confidence_score'], 1); ?>%
-                            </span>
-                        </div>
-                    </div>
-                    
-                    <div class="overview-card">
-                        <div class="card-header">
-                            <i class="fas fa-calendar"></i>
-                            <h4>First Scan</h4>
-                        </div>
-                        <div class="card-content">
-                            <?php echo date('M j, Y', strtotime($domain['first_scan_date'])); ?>
-                        </div>
-                    </div>
-                    
-                    <div class="overview-card">
-                        <div class="card-header">
-                            <i class="fas fa-clock"></i>
-                            <h4>Last Scan</h4>
-                        </div>
-                        <div class="card-content">
-                            <?php echo date('M j, Y H:i', strtotime($domain['last_scan_date'])); ?>
-                        </div>
-                    </div>
-                    
-                    <div class="overview-card">
-                        <div class="card-header">
-                            <i class="fas fa-search"></i>
-                            <h4>Total Scans</h4>
-                        </div>
-                        <div class="card-content">
-                            <strong><?php echo $domain['total_scans']; ?></strong>
-                        </div>
-                    </div>
-                </div>
+            <h2><i class="fas fa-globe me-2"></i>Domain Information: <?php echo htmlspecialchars($report['domain']); ?></h2>
+            
+            <table class="details-table">
+                <tr>
+                    <th><i class="fas fa-globe me-2"></i>Domain</th>
+                    <td><strong><?php echo htmlspecialchars($report['domain']); ?></strong></td>
+                </tr>
+                <tr>
+                    <th><i class="fas fa-shield-alt me-2"></i>Security Status</th>
+                    <td>
+                        <?php 
+                        $isPhishing = $report['is_blacklisted'] || $report['phishing_count'] > 0;
+                        ?>
+                        <span class="status-badge <?php echo $isPhishing ? 'status-phishing' : 'status-safe'; ?>">
+                            <i class="fas fa-<?php echo $isPhishing ? 'exclamation-triangle' : 'check-circle'; ?> me-1"></i>
+                            <?php echo $isPhishing ? 'Phishing' : 'Safe'; ?>
+                        </span>
+                    </td>
+                </tr>
+                <tr>
+                    <th><i class="fas fa-calendar me-2"></i>First Scan</th>
+                    <td>
+                        <i class="fas fa-calendar-alt me-1"></i>
+                        <?php echo date('F d, Y', strtotime($report['first_scan_date'])); ?>
+                    </td>
+                </tr>
+                <tr>
+                    <th><i class="fas fa-clock me-2"></i>Last Scan</th>
+                    <td>
+                        <i class="fas fa-calendar-alt me-1"></i>
+                        <?php echo date('F d, Y H:i', strtotime($report['last_scan_date'])); ?>
+                    </td>
+                </tr>
+                <tr>
+                    <th><i class="fas fa-chart-bar me-2"></i>Total Scans</th>
+                    <td>
+                        <i class="fas fa-search me-1"></i>
+                        <?php echo $report['total_scans']; ?> scans
+                    </td>
+                </tr>
+                <tr>
+                    <th><i class="fas fa-exclamation-triangle me-2"></i>Phishing Detections</th>
+                    <td>
+                        <i class="fas fa-shield-alt me-1"></i>
+                        <?php echo $report['phishing_count']; ?> phishing detections
+                    </td>
+                </tr>
+                <?php if ($report['is_blacklisted']): ?>
+                <tr>
+                    <th><i class="fas fa-ban me-2"></i>Blacklist Status</th>
+                    <td>
+                        <span class="status-badge status-phishing">
+                            <i class="fas fa-ban me-1"></i> Blacklisted
+                        </span>
+                    </td>
+                </tr>
+                <?php endif; ?>
+                <?php if (!empty($report['scan_features'])): ?>
+                <tr>
+                    <th><i class="fas fa-cogs me-2"></i>Scan Features</th>
+                    <td>
+                        <?php
+                        $features = json_decode($report['scan_features'], true);
+                        if (is_array($features) && !empty($features)) {
+                            echo '<table class="json-features-table">';
+                            foreach ($features as $key => $value) {
+                                $displayValue = is_bool($value) ? ($value ? 'Yes' : 'No') : htmlspecialchars($value);
+                                echo '<tr><th>' . htmlspecialchars(ucwords(str_replace('_', ' ', $key))) . '</th><td>' . $displayValue . '</td></tr>';
+                            }
+                            echo '</table>';
+                        } else {
+                            echo '<div class="json-data">' . htmlspecialchars($report['scan_features']) . '</div>';
+                        }
+                        ?>
+                    </td>
+                </tr>
+                <?php endif; ?>
+                <?php if (!empty($report['details'])): ?>
+                <tr>
+                    <th><i class="fas fa-info-circle me-2"></i>Additional Details</th>
+                    <td>
+                        <div class="json-data"><?php echo htmlspecialchars($report['details']); ?></div>
+                    </td>
+                </tr>
+                <?php endif; ?>
+            </table>
+
+            <!-- Back Button -->
+            <div class="mt-4 text-center">
+                <a href="/url_phishing_project/public/admin/reports" class="btn btn-primary">
+                    <i class="fas fa-arrow-left me-2"></i>Back to Reports
+                </a>
             </div>
 
-            <!-- Scan Statistics -->
-            <div class="scan-statistics">
-                <h3><i class="fas fa-chart-bar me-2"></i>Scan Statistics</h3>
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-icon safe">
-                            <i class="fas fa-check-circle"></i>
-                        </div>
-                        <div class="stat-info">
-                            <h4>Safe Scans</h4>
-                            <span class="stat-number"><?php echo $domain['safe_count']; ?></span>
-                        </div>
-                    </div>
-                    
-                    <div class="stat-card">
-                        <div class="stat-icon phishing">
-                            <i class="fas fa-exclamation-triangle"></i>
-                        </div>
-                        <div class="stat-info">
-                            <h4>Phishing Detected</h4>
-                            <span class="stat-number"><?php echo $domain['phishing_count']; ?></span>
-                        </div>
-                    </div>
-                    
-                    <div class="stat-card">
-                        <div class="stat-icon blacklist">
-                            <i class="fas fa-ban"></i>
-                        </div>
-                        <div class="stat-info">
-                            <h4>Blacklist Status</h4>
-                            <span class="stat-text">
-                                <?php if ($domain['is_blacklisted']): ?>
-                                    <span class="status-badge status-phishing">Blacklisted</span>
-                                <?php else: ?>
-                                    <span class="status-badge status-safe">Not Blacklisted</span>
-                                <?php endif; ?>
-                            </span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Recent Scans -->
-            <?php if (!empty($recentScans)): ?>
-            <div class="recent-scans">
-                <h3><i class="fas fa-history me-2"></i>Recent Scans</h3>
-                <div class="table-container">
-                    <table class="scans-table">
-                        <thead>
-                            <tr>
-                                <th>Scan Date</th>
-                                <th>URL</th>
-                                <th>Confidence</th>
-                                <th>Status</th>
-                                <th>User</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($recentScans as $scan): ?>
-                            <tr>
-                                <td><?php echo date('M j, Y H:i', strtotime($scan['scan_date'])); ?></td>
-                                <td><?php echo htmlspecialchars($scan['url']); ?></td>
-                                <td>
-                                    <span class="confidence-score <?php echo $scan['confidence_score'] >= 80 ? 'confidence-high' : ($scan['confidence_score'] >= 50 ? 'confidence-medium' : 'confidence-low'); ?>">
-                                        <?php echo number_format($scan['confidence_score'], 1); ?>%
-                                    </span>
-                                </td>
-                                <td>
-                                    <span class="status-badge <?php echo $scan['is_phishing'] ? 'status-phishing' : 'status-safe'; ?>">
-                                        <?php echo $scan['is_phishing'] ? 'Phishing' : 'Safe'; ?>
-                                    </span>
-                                </td>
-                                <td><?php echo $scan['is_admin_scan'] ? 'Admin' : 'User'; ?></td>
-                            </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <?php endif; ?>
         </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
 </body>
+</html> 
 </html> 

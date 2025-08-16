@@ -33,6 +33,12 @@ class AdminController {
             $phishingScans = $this->urlScan->getPhishingCount();
             $blacklistedDomains = $this->blacklist->getTotalDomains();
             
+            // Get domain statistics
+            $domainStats = $this->urlScan->getScannedDomainStats();
+            $totalDomains = $domainStats['total_domains'] ?? 0;
+            $phishingDomains = $domainStats['phishing_domains'] ?? 0;
+            $safeDomains = $domainStats['safe_domains'] ?? 0;
+            
             // Include the dashboard view with the data
             require_once __DIR__ . '/../views/admin/dashboard.php';
         } catch (\Exception $e) {
@@ -85,6 +91,33 @@ class AdminController {
                 exit;
             }
             
+            // Sync blacklist status if needed
+            if (isset($_GET['sync_blacklist']) && $_GET['sync_blacklist'] === 'true') {
+                $syncedCount = $this->urlScan->syncBlacklistStatus();
+                $_SESSION['success'] = "Successfully synced blacklist status for $syncedCount domains.";
+                header('Location: /url_phishing_project/public/admin/reports');
+                exit;
+            }
+            
+            // Handle delete action
+            if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'delete') {
+                $domain = $_POST['domain'] ?? '';
+                if ($domain) {
+                    // Delete from scanned_domains table
+                    $pdo = $this->urlScan->getDatabaseConnection();
+                    $stmt = $pdo->prepare("DELETE FROM scanned_domains WHERE domain = ?");
+                    $stmt->execute([$domain]);
+                    
+                    // Delete from url_scans table
+                    $stmt = $pdo->prepare("DELETE FROM url_scans WHERE domain = ?");
+                    $stmt->execute([$domain]);
+                    
+                    $_SESSION['success'] = "Domain '$domain' has been deleted successfully.";
+                    header('Location: /url_phishing_project/public/admin/reports');
+                    exit;
+                }
+            }
+            
             $filters = [];
             if (isset($_GET['domain']) && $_GET['domain']) {
                 $filters['domain'] = $_GET['domain'];
@@ -92,16 +125,29 @@ class AdminController {
             if (isset($_GET['date_from']) && $_GET['date_from']) {
                 $filters['date_from'] = $_GET['date_from'];
             }
+            if (isset($_GET['date_to']) && $_GET['date_to']) {
+                $filters['date_to'] = $_GET['date_to'];
+            }
             if (isset($_GET['status']) && $_GET['status']) {
                 $filters['status'] = $_GET['status'];
+                // Handle blacklisted filter specifically
+                if ($_GET['status'] === 'blacklisted') {
+                    $filters['is_blacklisted'] = 1;
+                }
             }
-            if (isset($_GET['risk_level']) && $_GET['risk_level']) {
-                $filters['risk_level'] = $_GET['risk_level'];
-            }
+
             
             // Get scanned domains and stats
             $scannedDomains = $this->urlScan->getScannedDomains($filters);
             $domainStats = $this->urlScan->getScannedDomainStats();
+            
+            // Get additional statistics
+            $totalUsers = $this->user->getTotalUsers();
+            $blacklistedDomains = $this->blacklist->getTotalDomains();
+            
+            // Add to domainStats
+            $domainStats['total_users'] = $totalUsers;
+            $domainStats['blacklisted_domains'] = $blacklistedDomains;
             
             // Get individual scans for detailed view
             $individualScans = $this->urlScan->getAllScans();
@@ -115,18 +161,31 @@ class AdminController {
         }
     }
 
-    public function reportDetails($id) {
+    public function reportDetails() {
         try {
-            // Get domain information from scanned_domains table
-            $domain = $this->urlScan->getScannedDomainById($id);
-            if (!$domain) {
-                $_SESSION['error'] = "Domain report not found.";
+            $domain = $_GET['domain'] ?? '';
+            if (empty($domain)) {
+                $_SESSION['error'] = "No domain specified.";
                 header('Location: /url_phishing_project/public/admin/reports');
                 exit;
             }
             
+            // Get domain report information
+            $domainReport = $this->urlScan->getScannedDomains(['domain' => $domain]);
+            $report = !empty($domainReport) ? $domainReport[0] : null;
+            
+            if (!$report) {
+                $_SESSION['error'] = "Report not found for domain: " . htmlspecialchars($domain);
+                header('Location: /url_phishing_project/public/admin/reports');
+                exit;
+            }
+            
+            // Get detailed scan information for this domain
+            $domainInfo = new DomainInfo();
+            $whoisData = $domainInfo->getDomainInfo($domain);
+            
             // Get recent scans for this domain
-            $recentScans = $this->urlScan->getRecentScansByDomain($domain['domain'], 10);
+            $recentScans = $this->urlScan->getFilteredScans(['domain' => $domain]);
             
             include __DIR__ . '/../views/admin/report_details.php';
         } catch (\Exception $e) {
@@ -378,8 +437,14 @@ class AdminController {
         $newPassword = $_POST['new_password'] ?? '';
         $confirmPassword = $_POST['confirm_password'] ?? '';
         
+        // Debug logging
+        error_log("Password update attempt for user ID: " . $userId);
+        error_log("Current password provided: " . (!empty($currentPassword) ? 'Yes' : 'No'));
+        error_log("New password provided: " . (!empty($newPassword) ? 'Yes' : 'No'));
+        
         // Validate current password
         if (!$this->user->verifyPassword($userId, $currentPassword)) {
+            error_log("Current password verification failed for user ID: " . $userId);
             $_SESSION['error'] = 'Current password is incorrect';
             return;
         }
@@ -403,14 +468,17 @@ class AdminController {
         ];
         
         if (!empty($newPassword)) {
-            $updates['password'] = password_hash($newPassword, PASSWORD_DEFAULT);
+            $updates['password'] = $newPassword; // Let the User model hash it
+            error_log("Password will be updated for user ID: " . $userId);
         }
         
         $result = $this->user->updateUser($userId, $updates);
         
         if ($result) {
+            error_log("Profile update successful for user ID: " . $userId);
             $_SESSION['success'] = 'Profile updated successfully';
         } else {
+            error_log("Profile update failed for user ID: " . $userId);
             $_SESSION['error'] = 'Failed to update profile';
         }
     }

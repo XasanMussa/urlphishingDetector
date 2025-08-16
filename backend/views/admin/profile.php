@@ -420,7 +420,8 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
                     </div>
                 </div>
 
-                <form action="/url_phishing_project/public/admin/profile/update" method="post" id="profileForm">
+                <form action="/url_phishing_project/public/admin/profile" method="post" id="profileForm">
+                    <input type="hidden" name="action" value="update_profile">
                     <div class="form-section">
                         <h4>Personal Information</h4>
                         <div class="row">
@@ -484,7 +485,7 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
 
                     <div class="form-actions">
                         <button type="submit" class="btn btn-primary">
-                            <i class="fas fa-save"></i> Update Profile
+                            <i class="fas fa-save"></i> Update Password
                         </button>
                         <button type="button" class="btn btn-secondary" onclick="resetForm()">
                             <i class="fas fa-undo"></i> Reset Form

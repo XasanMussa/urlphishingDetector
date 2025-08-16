@@ -562,7 +562,6 @@
                             <th><i class="fas fa-envelope me-2"></i>Email</th>
                             <th><i class="fas fa-user-tag me-2"></i>Role</th>
                             <th><i class="fas fa-info-circle me-2"></i>Status</th>
-                            <th><i class="fas fa-clock me-2"></i>Last Login</th>
                             <th><i class="fas fa-cogs me-2"></i>Actions</th>
                         </tr>
                     </thead>
@@ -595,10 +594,7 @@
                                         <?php echo ucfirst($user['status']); ?>
                                     </span>
                                 </td>
-                                <td>
-                                    <i class="fas fa-calendar-alt me-1"></i>
-                                    <?php echo $user['last_login'] ? date('M d, Y H:i', strtotime($user['last_login'])) : 'Never'; ?>
-                                </td>
+
                                 <td>
                                     <div class="action-buttons">
                                         <button type="button" class="btn-edit" data-bs-toggle="modal" data-bs-target="#editUser<?php echo $user['id']; ?>">
@@ -666,7 +662,7 @@
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="6">
+                                <td colspan="5">
                                     <div class="empty-state">
                                         <i class="fas fa-users"></i>
                                         <h4>No Users Found</h4>

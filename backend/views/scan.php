@@ -791,10 +791,8 @@ if ($_SESSION['role'] !== 'user') {
 
                     // Main scan result display
                     $isPhishing = isset($scanResult['is_phishing']) ? (bool)$scanResult['is_phishing'] : false;
-                    $confidenceScore = $scanResult['confidence_score'] ?? 0;
-                            $riskLevel = $isPhishing ? 'HIGH' : 'LOW';
-                            $badgeClass = $isPhishing ? 'bg-danger' : 'bg-success';
-                            $badgeText = $isPhishing ? 'PHISHING DETECTED' : 'SAFE URL';
+                    $badgeClass = $isPhishing ? 'bg-danger' : 'bg-success';
+                    $badgeText = $isPhishing ? 'PHISHING' : 'SAFE';
                         ?>
                 <div class="scan-result">
                     <!-- Main Result Badge -->
@@ -808,15 +806,22 @@ if ($_SESSION['role'] !== 'user') {
                         </div>
                         <div class="result-content">
                             <h1 class="result-title"><?php echo $badgeText; ?></h1>
-                            <div class="confidence-display">
-                                <div class="confidence-label">Confidence Rate</div>
-                                <div class="confidence-value"><?php echo $confidenceScore; ?>%</div>
-                                <div class="confidence-bar">
-                                    <div class="confidence-fill" style="width: <?php echo $confidenceScore; ?>%"></div>
-                                </div>
-                            </div>
                         </div>
                     </div>
+                    
+                    <!-- Direct to Blacklist Button for Phishing Domains -->
+                    <?php if ($isPhishing): ?>
+                    <div class="info-card" style="background: linear-gradient(135deg, #fff5f5 0%, #fed7d7 100%); border-left: 4px solid #e53e3e;">
+                        <h4><i class="fas fa-ban" style="color: #e53e3e;"></i> Phishing Domain Detected</h4>
+                        <div class="blacklist-direct">
+                            <p><strong>Domain:</strong> <?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?></p>
+                            <p><strong>Status:</strong> This domain has been identified as a potential phishing threat.</p>
+                            <button type="button" class="btn btn-danger btn-lg" onclick="addToBlacklist('<?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?>', 'Automatically detected as phishing')">
+                                <i class="fas fa-ban"></i> Add to Blacklist
+                            </button>
+                        </div>
+                    </div>
+                    <?php endif; ?>
                     
                         <!-- URL Information -->
                         <div class="url-info">
@@ -830,10 +835,12 @@ if ($_SESSION['role'] !== 'user') {
                         <h4><i class="fas fa-info-circle"></i> WHOIS Information</h4>
                         <div class="whois-grid">
                             <?php foreach ($scanResult['whois_info'] as $key => $value): ?>
+                            <?php if ($value !== 'Unknown' && $value !== null && $value !== ''): ?>
                             <div class="whois-item">
                                 <strong><?php echo htmlspecialchars($key); ?>:</strong> 
                                 <span><?php echo htmlspecialchars($value); ?></span>
                                 </div>
+                            <?php endif; ?>
                             <?php endforeach; ?>
                             </div>
                         </div>
@@ -908,8 +915,9 @@ if ($_SESSION['role'] !== 'user') {
                                 </div>
                     <?php endif; ?>
 
-                        <!-- Suspicious Patterns -->
+                        <!-- Suspicious Patterns - HIDDEN -->
                     <?php
+                    /*
                     $suspiciousKeys = ['Contains Random String', 'Brand Name Count', 'Suspicious Words'];
                     $hasSuspicious = false;
                     foreach ($suspiciousKeys as $key) {
@@ -918,8 +926,9 @@ if ($_SESSION['role'] !== 'user') {
                             break;
                         }
                     }
+                    */
                     ?>
-                    <?php if ($hasSuspicious): ?>
+                    <?php /* if ($hasSuspicious): ?>
                     <div class="info-card">
                             <h4><i class="fas fa-exclamation-triangle"></i> Suspicious Patterns</h4>
                         <div class="analysis-grid">
@@ -935,7 +944,7 @@ if ($_SESSION['role'] !== 'user') {
                             <?php endforeach; ?>
                                 </div>
                                 </div>
-                    <?php endif; ?>
+                    <?php endif; */ ?>
 
                     <!-- Report as Phishing (for users) -->
                     <?php if ($isPhishing): ?>

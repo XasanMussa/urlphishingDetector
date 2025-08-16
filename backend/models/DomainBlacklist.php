@@ -55,7 +55,7 @@ class DomainBlacklist {
         } catch (\Exception $e) {
             // Only rollback if there's an active transaction
             if ($this->db->inTransaction()) {
-                $this->db->rollBack();
+            $this->db->rollBack();
             }
             throw $e;
         }

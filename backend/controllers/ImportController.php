@@ -29,10 +29,18 @@ class ImportController {
                 if (isset($_POST['add_to_blacklist']) && $_POST['add_to_blacklist'] == '1') {
                     $this->autoImportToReports($scanResults);
                 }
+                
+                // Set success message
+                if (!empty($scanResults)) {
+                    $_SESSION['success'] = true;
+                    $_SESSION['message'] = "Successfully scanned " . count($scanResults) . " domains.";
+                }
             } elseif (isset($_POST['import_all'])) {
                 // Handle manual import all to reports
                 if (isset($_SESSION['scan_results'])) {
                     $this->importAllToReports($_SESSION['scan_results']);
+                    $_SESSION['success'] = true;
+                    $_SESSION['message'] = "Successfully imported all domains to reports.";
                     unset($_SESSION['scan_results']);
                 }
             }
@@ -43,7 +51,7 @@ class ImportController {
             $_SESSION['scan_results'] = $scanResults;
         }
         
-        // Display the import form
+        // Display the import form with results
         require_once __DIR__ . '/../views/admin/import.php';
     }
 

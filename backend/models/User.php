@@ -38,8 +38,8 @@ class User {
             return ['valid' => false, 'error' => 'Password is required'];
         }
         
-        if (strlen($password) < 6) {
-            return ['valid' => false, 'error' => 'Password must be at least 6 characters long'];
+        if (strlen($password) < 8) {
+            return ['valid' => false, 'error' => 'Password must be at least 8 characters long'];
         }
         
         return ['valid' => true];

@@ -189,7 +189,7 @@
         }
 
         .filters-form button {
-            padding: 0.75rem 1.5rem;
+            padding: 0.6rem 1.2rem;
             background: linear-gradient(135deg, var(--primary-color) 0%, #224abe 100%);
             color: white;
             border: none;
@@ -197,15 +197,77 @@
             cursor: pointer;
             transition: all 0.3s ease;
             font-weight: 600;
-            font-size: 0.95rem;
+            font-size: 0.9rem;
             box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-            min-width: 120px;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
         }
 
         .filters-form button:hover {
             background: linear-gradient(135deg, #224abe 0%, #1a3a8f 100%);
             transform: translateY(-2px);
             box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            color: white;
+            text-decoration: none;
+        }
+
+        /* Expert-size responsive button styles */
+        .btn-edit {
+            padding: 0.6rem 1.2rem;
+            background: linear-gradient(135deg, var(--primary-color) 0%, #224abe 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            text-decoration: none;
+            transition: all 0.3s ease;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-right: 0.5rem;
+        }
+
+        .btn-edit:hover {
+            background: linear-gradient(135deg, #224abe 0%, #1a3a8f 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            color: white;
+            text-decoration: none;
+        }
+
+        .btn-delete {
+            padding: 0.6rem 1.2rem;
+            background: linear-gradient(135deg, var(--danger-color) 0%, #c82333 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            text-decoration: none;
+            transition: all 0.3s ease;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .btn-delete:hover {
+            background: linear-gradient(135deg, #c82333 0%, #a71e2a 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            color: white;
+            text-decoration: none;
+        }
+
+        .action-buttons {
+            display: flex;
+            gap: 0.5rem;
+            align-items: center;
         }
 
         /* Expert Table Design */
@@ -487,7 +549,50 @@
         </div>
         <?php endif; ?>
 
+        <!-- Statistics Section -->
+        <div class="stats-section" style="margin-bottom: 2rem;">
+            <div class="row">
+
+                <div class="col-md-3">
+                    <div class="stat-card" style="background: linear-gradient(135deg, #e74a3b 0%, #c82333 100%); color: white; padding: 1.5rem; border-radius: 15px; text-align: center; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
+                        <i class="fas fa-exclamation-triangle" style="font-size: 2rem; margin-bottom: 0.5rem;"></i>
+                        <h3><?php echo $domainStats['phishing_domains'] ?? 0; ?></h3>
+                        <p>Phishing Domains</p>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="stat-card" style="background: linear-gradient(135deg, #1cc88a 0%, #17a673 100%); color: white; padding: 1.5rem; border-radius: 15px; text-align: center; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
+                        <i class="fas fa-shield-alt" style="font-size: 2rem; margin-bottom: 0.5rem;"></i>
+                        <h3><?php echo $domainStats['safe_domains'] ?? 0; ?></h3>
+                        <p>Safe Domains</p>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="stat-card" style="background: linear-gradient(135deg, #36b9cc 0%, #2a96a5 100%); color: white; padding: 1.5rem; border-radius: 15px; text-align: center; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
+                        <i class="fas fa-chart-line" style="font-size: 2rem; margin-bottom: 0.5rem;"></i>
+                        <h3><?php echo $domainStats['total_scans'] ?? 0; ?></h3>
+                        <p>Total Scans</p>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="stat-card" style="background: linear-gradient(135deg, #1cc88a 0%, #17a673 100%); color: white; padding: 1.5rem; border-radius: 15px; text-align: center; box-shadow: 0 4px 8px rgba(0,0,0,0.1);">
+                        <i class="fas fa-users" style="font-size: 2rem; margin-bottom: 0.5rem;"></i>
+                        <h3><?php echo $domainStats['total_users'] ?? 0; ?></h3>
+                        <p>Total Users</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
         <div class="admin-section">
+
+            <!-- Export Buttons -->
+            <div class="export-section" style="margin-bottom: 1.5rem; text-align: right;">
+                <button type="button" class="btn btn-success" onclick="exportToPDF()">
+                    <i class="fas fa-file-pdf"></i> Export to PDF
+                </button>
+            </div>
+            
             <form class="filters-form" method="GET">
                 <div class="form-group">
                     <label><i class="fas fa-globe me-1"></i>Domain:</label>
@@ -498,24 +603,20 @@
                     <input type="date" name="date_from" value="<?php echo $_GET['date_from'] ?? ''; ?>">
                 </div>
                 <div class="form-group">
+                    <label><i class="fas fa-calendar me-1"></i>Date To:</label>
+                    <input type="date" name="date_to" value="<?php echo $_GET['date_to'] ?? ''; ?>">
+                </div>
+                <div class="form-group">
                     <label><i class="fas fa-filter me-1"></i>Status:</label>
                     <select name="status">
                         <option value="">All Results</option>
-                        <option value="phishing" <?php echo ($_GET['status'] ?? '') === 'phishing' ? 'selected' : ''; ?>>Phishing</option>
-                        <option value="safe" <?php echo ($_GET['status'] ?? '') === 'safe' ? 'selected' : ''; ?>>Safe</option>
+                        <option value="phishing" <?php echo ($_GET['status'] ?? '') === 'phishing' ? 'selected' : ''; ?>>Phishing Detected</option>
+                        <option value="safe" <?php echo ($_GET['status'] ?? '') === 'safe' ? 'selected' : ''; ?>>Safe Domains</option>
                     </select>
                 </div>
-                <div class="form-group">
-                    <label><i class="fas fa-exclamation-triangle me-1"></i>Risk Level:</label>
-                    <select name="risk_level">
-                        <option value="">All Levels</option>
-                        <option value="high" <?php echo ($_GET['risk_level'] ?? '') === 'high' ? 'selected' : ''; ?>>High Risk</option>
-                        <option value="medium" <?php echo ($_GET['risk_level'] ?? '') === 'medium' ? 'selected' : ''; ?>>Medium Risk</option>
-                        <option value="low" <?php echo ($_GET['risk_level'] ?? '') === 'low' ? 'selected' : ''; ?>>Low Risk</option>
-                    </select>
-                </div>
+
                 <button type="submit">
-                    <i class="fas fa-search me-1"></i> Filter
+                    <i class="fas fa-search"></i>
                 </button>
             </form>
 
@@ -526,9 +627,8 @@
                             <th><i class="fas fa-globe me-2"></i>Domain</th>
                             <th><i class="fas fa-calendar me-2"></i>First Scan</th>
                             <th><i class="fas fa-clock me-2"></i>Last Scan</th>
-                            <th><i class="fas fa-shield-alt me-2"></i>Risk Level</th>
                             <th><i class="fas fa-info-circle me-2"></i>Status</th>
-                            <th><i class="fas fa-eye me-2"></i>View</th>
+                            <th><i class="fas fa-cogs me-2"></i>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -537,40 +637,46 @@
                             <tr>
                                 <td>
                                     <strong><?php echo htmlspecialchars($domain['domain']); ?></strong>
-                                    <?php if ($domain['is_blacklisted']): ?>
-                                        <span class="status-badge status-phishing ms-2">Blacklisted</span>
-                                    <?php endif; ?>
                                 </td>
                                 <td><?php echo date('M j, Y', strtotime($domain['first_scan_date'])); ?></td>
                                 <td><?php echo date('M j, Y H:i', strtotime($domain['last_scan_date'])); ?></td>
                                 <td>
                                     <?php 
-                                    $riskClass = strtolower($domain['risk_level']) === 'high' ? 'confidence-high' : 
-                                                (strtolower($domain['risk_level']) === 'medium' ? 'confidence-medium' : 'confidence-low');
+                                    // Show status based on blacklist and scan results
+                                    if ($domain['is_blacklisted']) {
+                                        $status = 'Blacklisted';
+                                        $statusClass = 'status-phishing';
+                                    } elseif ($domain['phishing_count'] > $domain['safe_count']) {
+                                        $status = 'Phishing';
+                                        $statusClass = 'status-phishing';
+                                    } else {
+                                        $status = 'Safe';
+                                        $statusClass = 'status-safe';
+                                    }
                                     ?>
-                                    <span class="confidence-score <?php echo $riskClass; ?>">
-                                        <?php echo $domain['risk_level']; ?>
+                                    <span class="status-badge <?php echo $statusClass; ?>">
+                                        <?php echo $status; ?>
                                     </span>
                                 </td>
                                 <td>
-                                    <?php if ($domain['is_blacklisted']): ?>
-                                        <span class="status-badge status-phishing">Blacklisted</span>
-                                    <?php elseif ($domain['phishing_count'] > 0): ?>
-                                        <span class="status-badge status-phishing">Phishing</span>
-                                    <?php else: ?>
-                                        <span class="status-badge status-safe">Safe</span>
-                                    <?php endif; ?>
-                                </td>
-                                <td>
-                                    <a href="/url_phishing_project/public/admin/report/<?php echo $domain['id']; ?>" class="btn-view">
-                                        <i class="fas fa-eye"></i> View
-                                    </a>
+                                    <div class="action-buttons">
+                                        <a href="/url_phishing_project/public/admin/report_details?domain=<?php echo urlencode($domain['domain']); ?>" class="btn-edit">
+                                            <i class="fas fa-eye"></i> View
+                                        </a>
+                                        <form action="/url_phishing_project/public/admin/reports" method="POST" style="display:inline-block;">
+                                            <input type="hidden" name="action" value="delete">
+                                            <input type="hidden" name="domain" value="<?php echo htmlspecialchars($domain['domain']); ?>">
+                                            <button type="submit" class="btn-delete" onclick="return confirm('Are you sure you want to delete this domain? This action cannot be undone.');">
+                                                <i class="fas fa-trash"></i> Delete
+                                            </button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="6">
+                                <td colspan="5">
                                     <div class="empty-state">
                                         <i class="fas fa-inbox"></i>
                                         <h4>No Scanned Domains Found</h4>
@@ -586,5 +692,74 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.29/jspdf.plugin.autotable.min.js"></script>
+    
+    <script>
+        function exportToPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            
+            // Add title
+            doc.setFontSize(20);
+            doc.text('URL Phishing Detection - Scan Reports', 20, 20);
+            
+            // Add date
+            doc.setFontSize(12);
+            doc.text('Generated on: ' + new Date().toLocaleDateString(), 20, 30);
+            
+            // Add statistics
+            doc.setFontSize(14);
+            doc.text('Statistics:', 20, 45);
+            doc.setFontSize(12);
+            doc.text('• Total Domains: <?php echo $domainStats['total_domains'] ?? 0; ?>', 25, 55);
+            doc.text('• Phishing Domains: <?php echo $domainStats['phishing_domains'] ?? 0; ?>', 25, 65);
+            doc.text('• Safe Domains: <?php echo $domainStats['safe_domains'] ?? 0; ?>', 25, 75);
+            doc.text('• Total Scans: <?php echo $domainStats['total_scans'] ?? 0; ?>', 25, 85);
+            
+            // Prepare table data
+            const tableData = [];
+            <?php if (!empty($scannedDomains)): ?>
+                <?php foreach ($scannedDomains as $domain): ?>
+                    <?php 
+                    if ($domain['is_blacklisted']) {
+                        $status = 'Blacklisted';
+                    } elseif ($domain['phishing_count'] > $domain['safe_count']) {
+                        $status = 'Phishing';
+                    } else {
+                        $status = 'Safe';
+                    }
+                    ?>
+                    tableData.push([
+                        '<?php echo addslashes($domain['domain']); ?>',
+                        '<?php echo date('M j, Y', strtotime($domain['first_scan_date'])); ?>',
+                        '<?php echo date('M j, Y H:i', strtotime($domain['last_scan_date'])); ?>',
+                        '<?php echo $status; ?>'
+                    ]);
+                <?php endforeach; ?>
+            <?php endif; ?>
+            
+            // Add table
+            doc.autoTable({
+                head: [['Domain', 'First Scan', 'Last Scan', 'Status']],
+                body: tableData,
+                startY: 100,
+                styles: {
+                    fontSize: 10,
+                    cellPadding: 5
+                },
+                headStyles: {
+                    fillColor: [78, 115, 223],
+                    textColor: 255
+                },
+                alternateRowStyles: {
+                    fillColor: [248, 249, 252]
+                }
+            });
+            
+            // Save the PDF
+            doc.save('phishing-detection-reports.pdf');
+        }
+    </script>
 </body>
 </html> 

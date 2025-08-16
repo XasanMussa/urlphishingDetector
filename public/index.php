@@ -104,21 +104,25 @@ switch ($route) {
             exit;
         }
         
-        $urlScan = new URLScanController();
+        require_once __DIR__ . '/../backend/models/URLScan.php';
+        $urlScan = new \App\Models\URLScan();
         
         // Get filter parameters
         $filters = [];
         if (isset($_GET['domain'])) $filters['domain'] = $_GET['domain'];
         if (isset($_GET['date_from'])) $filters['date_from'] = $_GET['date_from'];
         if (isset($_GET['status'])) $filters['status'] = $_GET['status'];
-        if (isset($_GET['risk_level'])) $filters['risk_level'] = $_GET['risk_level'];
         
-        // Get scanned domains and stats
-        $scannedDomains = $urlScan->getScannedDomains($filters);
-        $domainStats = $urlScan->getScannedDomainStats();
+        // Get user's scanned domains from scanned_domains table
+        $userScans = $urlScan->getScannedDomains(['user_id' => $_SESSION['user_id']]);
         
-        // Get individual user scans
-        $userScans = $urlScan->getReports(['user_id' => $_SESSION['user_id']]);
+        // Calculate user-specific stats
+        $userStats = [
+            'total_scans' => count($userScans),
+            'phishing_scans' => count(array_filter($userScans, function($scan) { return $scan['is_blacklisted'] || $scan['phishing_count'] > 0; })),
+            'safe_scans' => count(array_filter($userScans, function($scan) { return !$scan['is_blacklisted'] && $scan['phishing_count'] == 0; })),
+            'avg_confidence' => count($userScans) > 0 ? array_sum(array_column($userScans, 'confidence_score')) / count($userScans) : 0
+        ];
         
         require_once __DIR__ . '/../backend/views/report.php';
         break;
@@ -194,6 +198,7 @@ switch ($route) {
     case 'admin/dashboard':
     case 'admin/users':
     case 'admin/reports':
+    case 'admin/report_details':
     case 'admin/blacklist':
     case 'admin/scan':
         if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
@@ -212,6 +217,9 @@ switch ($route) {
                 break;
             case 'admin/reports':
                 $controller->reports();
+                break;
+            case 'admin/report_details':
+                $controller->reportDetails();
                 break;
             case 'admin/blacklist':
                 $controller->blacklist();
@@ -245,18 +253,9 @@ switch ($route) {
             exit;
         }
         
-        $profile = new ProfileController();
-        $profile->adminIndex();
-        break;
-
-    case 'admin/profile/update':
-        if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
-            header('Location: /url_phishing_project/public/dashboard');
-            exit;
-        }
-        
-        $profile = new ProfileController();
-        $profile->adminUpdate();
+        require_once __DIR__ . '/../backend/controllers/AdminController.php';
+        $controller = new AdminController();
+        $controller->profile();
         break;
 
     case 'scan':

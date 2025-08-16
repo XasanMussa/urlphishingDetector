@@ -296,10 +296,17 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
             </div>
 
             <!-- Scan Results Section -->
-            <?php if (isset($scanResults) && is_array($scanResults) && count($scanResults) > 0): ?>
+            <?php if (isset($_SESSION['scan_results']) && is_array($_SESSION['scan_results']) && count($_SESSION['scan_results']) > 0): ?>
+                <?php $scanResults = $_SESSION['scan_results']; ?>
+            <?php elseif (isset($scanResults) && is_array($scanResults) && count($scanResults) > 0): ?>
+            <?php else: ?>
+                <?php $scanResults = []; ?>
+            <?php endif; ?>
+            
+            <?php if (!empty($scanResults)): ?>
             <div class="scan-results">
                 <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h3><i class="fas fa-list"></i> Scan Results</h3>
+                    <h3><i class="fas fa-list"></i> Scan Results (<?php echo count($scanResults); ?> domains)</h3>
                     <div>
                         <button class="btn btn-success btn-sm me-2" onclick="exportTableToExcel('scanResultsTable')">
                             <i class="fas fa-file-excel"></i> Export Excel
@@ -307,9 +314,7 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
                         <button class="btn btn-danger btn-sm me-2" onclick="exportTableToPDF('scanResultsTable')">
                             <i class="fas fa-file-pdf"></i> Export PDF
                         </button>
-                        <button class="btn btn-primary btn-sm" onclick="importAllToReports()">
-                            <i class="fas fa-save"></i> Import All to Reports
-                        </button>
+
                     </div>
                 </div>
                 
@@ -319,9 +324,6 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
                             <tr>
                                 <th>Domain</th>
                                 <th>Status</th>
-                                <th>Confidence</th>
-                                <th>Domain Age</th>
-                                <th>Registrar</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
@@ -334,11 +336,8 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
                                         <?php echo ucfirst($result['status']); ?>
                                         </span>
                                     </td>
-                                <td><?php echo isset($result['confidence']) ? $result['confidence'] . '%' : 'N/A'; ?></td>
-                                <td><?php echo isset($result['whois']['Domain Age']) ? $result['whois']['Domain Age'] : 'Unknown'; ?></td>
-                                <td><?php echo isset($result['whois']['Domain Registrar']) ? $result['whois']['Domain Registrar'] : 'Unknown'; ?></td>
                                 <td>
-                                    <button class="btn btn-sm btn-outline-primary" onclick="viewDetails('<?php echo htmlspecialchars($result['domain']); ?>')">
+                                    <button class="btn btn-sm btn-outline-primary" onclick="viewDetails('<?php echo htmlspecialchars($result['domain']); ?>', <?php echo htmlspecialchars(json_encode($result)); ?>)">
                                         <i class="fas fa-eye"></i> Details
                                     </button>
                                     <?php if ($result['status'] === 'phishing'): ?>
@@ -434,7 +433,7 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
             rows.forEach(function(row) {
                 var rowData = [];
                 row.querySelectorAll('td').forEach(function(cell, index) {
-                    if (index < 5) { // Skip the Actions column
+                    if (index < 2) { // Skip the Actions column
                     rowData.push(cell.innerText);
                     }
                 });
@@ -443,7 +442,7 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
             
             doc.text('Domain Scan Results', 10, 10);
             doc.autoTable({
-                head: [['Domain', 'Status', 'Confidence', 'Domain Age', 'Registrar']],
+                head: [['Domain', 'Status']],
                 body: data,
                 startY: 20
             });
@@ -451,8 +450,89 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
         }
 
         // View domain details
-        function viewDetails(domain) {
-            window.open('/url_phishing_project/public/admin/scan?url=' + encodeURIComponent('https://' + domain), '_blank');
+        function viewDetails(domain, resultData) {
+            // Create modal content with detailed information
+            let modalContent = `
+                <div class="modal fade" id="detailsModal" tabindex="-1">
+                    <div class="modal-dialog modal-lg">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title">
+                                    <i class="fas fa-info-circle me-2"></i>Domain Details: ${domain}
+                                </h5>
+                                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                            </div>
+                            <div class="modal-body">
+                                <div class="row">
+                                    <div class="col-md-12">
+                                        <h6><i class="fas fa-globe me-2"></i>Basic Information</h6>
+                                        <table class="table table-sm">
+                                            <tr><td><strong>Domain:</strong></td><td>${domain}</td></tr>
+                                            <tr><td><strong>Status:</strong></td><td><span class="badge ${resultData.status === 'phishing' ? 'bg-danger' : (resultData.status === 'safe' ? 'bg-success' : 'bg-warning')}">${resultData.status.toUpperCase()}</span></td></tr>
+                                        </table>
+                                    </div>
+                                </div>
+            `;
+            
+            if (resultData.scan_data && resultData.scan_data.features) {
+                modalContent += `
+                                <div class="row mt-3">
+                                    <div class="col-12">
+                                        <h6><i class="fas fa-cogs me-2"></i>Scan Features</h6>
+                                        <div class="table-responsive">
+                                            <table class="table table-sm table-bordered">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Feature</th>
+                                                        <th>Value</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                `;
+                
+                for (const [key, value] of Object.entries(resultData.scan_data.features)) {
+                    modalContent += `
+                                                    <tr>
+                                                        <td><strong>${key.replace(/([A-Z])/g, ' $1').trim()}</strong></td>
+                                                        <td>${value}</td>
+                                                    </tr>
+                    `;
+                }
+                
+                modalContent += `
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                `;
+            }
+            
+            modalContent += `
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            // Remove existing modal if any
+            const existingModal = document.getElementById('detailsModal');
+            if (existingModal) {
+                existingModal.remove();
+            }
+            
+            // Add modal to body and show it
+            document.body.insertAdjacentHTML('beforeend', modalContent);
+            const modal = new bootstrap.Modal(document.getElementById('detailsModal'));
+            modal.show();
+            
+            // Remove modal from DOM after it's hidden
+            document.getElementById('detailsModal').addEventListener('hidden.bs.modal', function() {
+                this.remove();
+            });
         }
 
         // Add domain to blacklist

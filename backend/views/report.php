@@ -229,6 +229,81 @@ if ($_SESSION['role'] !== 'user') {
         .tab-content {
             padding-top: 1rem;
         }
+
+        /* Table Styling */
+        .table-container {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 0.15rem 1.75rem 0 rgba(58, 59, 69, 0.15);
+            overflow: hidden;
+            border: 1px solid #e3e6f0;
+        }
+
+        .table {
+            width: 100%;
+            border-collapse: collapse;
+            background: white;
+            margin: 0;
+        }
+
+        .table th {
+            background: linear-gradient(135deg, var(--primary-color) 0%, #224abe 100%);
+            color: white;
+            font-weight: 600;
+            padding: 1.25rem 1rem;
+            text-align: left;
+            font-size: 0.95rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border: none;
+        }
+
+        .table td {
+            padding: 1rem;
+            border-bottom: 1px solid #e3e6f0;
+            vertical-align: middle;
+            font-size: 0.95rem;
+        }
+
+        .table tbody tr:hover {
+            background-color: #f8f9fc;
+            transition: background-color 0.3s ease;
+        }
+
+        .table tbody tr:last-child td {
+            border-bottom: none;
+        }
+
+        .badge {
+            padding: 0.5rem 1rem;
+            border-radius: 20px;
+            font-weight: 600;
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .badge.bg-danger {
+            background: linear-gradient(135deg, #e74a3b 0%, #c82333 100%) !important;
+            color: white;
+            box-shadow: 0 2px 4px rgba(231, 74, 59, 0.3);
+        }
+
+        .badge.bg-success {
+            background: linear-gradient(135deg, #1cc88a 0%, #17a673 100%) !important;
+            color: white;
+            box-shadow: 0 2px 4px rgba(28, 200, 138, 0.3);
+        }
+
+        .text-muted {
+            color: #858796 !important;
+        }
+
+        .fa-2x {
+            font-size: 2rem;
+            margin-bottom: 1rem;
+            color: #858796;
+        }
     </style>
 </head>
 <body>
@@ -240,15 +315,13 @@ if ($_SESSION['role'] !== 'user') {
             <a href="/url_phishing_project/public/dashboard" class="nav-link">
                 <i class="fas fa-home"></i> Dashboard
             </a>
-            <a href="/url_phishing_project/public/predict" class="nav-link">
+            <a href="/url_phishing_project/public/scan" class="nav-link">
                 <i class="fas fa-search"></i> Scan URL
             </a>
             <a href="/url_phishing_project/public/report" class="nav-link active">
                 <i class="fas fa-chart-bar"></i> Reports
             </a>
-            <a href="/url_phishing_project/public/blacklist" class="nav-link">
-                <i class="fas fa-ban"></i> Blacklist
-            </a>
+
             <a href="/url_phishing_project/public/profile" class="nav-link">
                 <i class="fas fa-user"></i> Profile
             </a>
@@ -266,204 +339,41 @@ if ($_SESSION['role'] !== 'user') {
             </div>
         </div>
 
-        <!-- Statistics Cards -->
-        <div class="stats-grid">
-            <div class="stat-item">
-                <div class="stat-number"><?php echo $domainStats['total_domains'] ?? 0; ?></div>
-                <div class="stat-label">Total Domains Scanned</div>
-            </div>
-            <div class="stat-item danger">
-                <div class="stat-number"><?php echo $domainStats['phishing_domains'] ?? 0; ?></div>
-                <div class="stat-label">Phishing Domains</div>
-            </div>
-            <div class="stat-item warning">
-                <div class="stat-number"><?php echo $domainStats['blacklisted_domains'] ?? 0; ?></div>
-                <div class="stat-label">Blacklisted Domains</div>
-            </div>
-            <div class="stat-item success">
-                <div class="stat-number"><?php echo $domainStats['total_scans'] ?? 0; ?></div>
-                <div class="stat-label">Total Scans</div>
-            </div>
-            <div class="stat-item">
-                <div class="stat-number"><?php echo $domainStats['avg_confidence_score'] ?? 0; ?>%</div>
-                <div class="stat-label">Avg Confidence Score</div>
-            </div>
-        </div>
-
-        <!-- Navigation Tabs -->
-        <ul class="nav nav-tabs" id="reportTabs" role="tablist">
-            <li class="nav-item" role="presentation">
-                <button class="nav-link active" id="domains-tab" data-bs-toggle="tab" data-bs-target="#domains" type="button" role="tab">
-                    <i class="fas fa-globe"></i> Scanned Domains
-                </button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button class="nav-link" id="scans-tab" data-bs-toggle="tab" data-bs-target="#scans" type="button" role="tab">
-                    <i class="fas fa-history"></i> Individual Scans
-                </button>
-            </li>
-        </ul>
-
-        <div class="tab-content" id="reportTabsContent">
-            <!-- Scanned Domains Tab -->
-            <div class="tab-pane fade show active" id="domains" role="tabpanel">
-                <!-- Filter Section -->
-                <div class="filter-section">
-                    <h5><i class="fas fa-filter"></i> Filter Domains</h5>
-                    <form method="GET" action="/url_phishing_project/public/report" class="row g-3">
-                        <div class="col-md-3">
-                            <label for="domain" class="form-label">Domain</label>
-                            <input type="text" class="form-control" id="domain" name="domain" 
-                                   value="<?php echo htmlspecialchars($_GET['domain'] ?? ''); ?>" placeholder="Search domain...">
-                        </div>
-                        <div class="col-md-2">
-                            <label for="status" class="form-label">Status</label>
-                            <select class="form-select" id="status" name="status">
-                                <option value="">All</option>
-                                <option value="phishing" <?php echo ($_GET['status'] ?? '') === 'phishing' ? 'selected' : ''; ?>>Phishing</option>
-                                <option value="safe" <?php echo ($_GET['status'] ?? '') === 'safe' ? 'selected' : ''; ?>>Safe</option>
-                                <option value="blacklisted" <?php echo ($_GET['status'] ?? '') === 'blacklisted' ? 'selected' : ''; ?>>Blacklisted</option>
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label for="risk_level" class="form-label">Risk Level</label>
-                            <select class="form-select" id="risk_level" name="risk_level">
-                                <option value="">All</option>
-                                <option value="high" <?php echo ($_GET['risk_level'] ?? '') === 'high' ? 'selected' : ''; ?>>High</option>
-                                <option value="medium" <?php echo ($_GET['risk_level'] ?? '') === 'medium' ? 'selected' : ''; ?>>Medium</option>
-                                <option value="low" <?php echo ($_GET['risk_level'] ?? '') === 'low' ? 'selected' : ''; ?>>Low</option>
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label for="date_from" class="form-label">From Date</label>
-                            <input type="date" class="form-control" id="date_from" name="date_from" 
-                                   value="<?php echo htmlspecialchars($_GET['date_from'] ?? ''); ?>">
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label">&nbsp;</label>
-                            <div>
-                                <button type="submit" class="btn btn-primary">
-                                    <i class="fas fa-search"></i> Filter
-                                </button>
-                                <a href="/url_phishing_project/public/report" class="btn btn-secondary">
-                                    <i class="fas fa-times"></i> Clear
-                                </a>
-                            </div>
-                        </div>
-                    </form>
-                </div>
-
-                <!-- Domains Table -->
-                <div class="table-container">
-                    <table class="table">
-                        <thead>
-                            <tr>
-                                <th>Domain</th>
-                                <th>First Scan</th>
-                                <th>Last Scan</th>
-                                <th>Total Scans</th>
-                                <th>Phishing Count</th>
-                                <th>Risk Level</th>
-                                <th>Domain Age</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php if (!empty($scannedDomains)): ?>
-                                <?php foreach ($scannedDomains as $domain): ?>
-                                <tr>
-                                    <td>
-                                        <strong><?php echo htmlspecialchars($domain['domain']); ?></strong>
-                                        <?php if ($domain['is_blacklisted']): ?>
-                                            <span class="badge bg-danger ms-2">Blacklisted</span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td><?php echo date('M j, Y', strtotime($domain['first_scan_date'])); ?></td>
-                                    <td><?php echo date('M j, Y H:i', strtotime($domain['last_scan_date'])); ?></td>
-                                    <td><?php echo $domain['total_scans']; ?></td>
-                                    <td>
-                                        <span class="badge bg-<?php echo $domain['phishing_count'] > 0 ? 'danger' : 'success'; ?>">
-                                            <?php echo $domain['phishing_count']; ?>
-                                        </span>
-                                    </td>
-                                    <td>
-                                        <span class="badge-risk <?php echo strtolower($domain['risk_level']); ?>">
-                                            <?php echo $domain['risk_level']; ?>
-                                        </span>
-                                    </td>
-                                    <td><?php echo htmlspecialchars($domain['domain_age']); ?></td>
-                                    <td>
-                                        <?php if ($domain['is_blacklisted']): ?>
-                                            <span class="badge bg-danger">Blacklisted</span>
-                                        <?php elseif ($domain['phishing_count'] > 0): ?>
-                                            <span class="badge bg-warning">Suspicious</span>
-                                        <?php else: ?>
-                                            <span class="badge bg-success">Safe</span>
-                                        <?php endif; ?>
-                                    </td>
-                                </tr>
-                                <?php endforeach; ?>
-                            <?php else: ?>
-                                <tr>
-                                    <td colspan="8" class="text-center text-muted py-4">
-                                        <i class="fas fa-inbox fa-2x mb-3"></i>
-                                        <p>No scanned domains found. Start scanning URLs to see domains here.</p>
-                                    </td>
-                                </tr>
-                            <?php endif; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Individual Scans Tab -->
-            <div class="tab-pane fade" id="scans" role="tabpanel">
-                <div class="table-container">
-                    <table class="table">
+        <!-- Scan Results Table -->
+        <div class="table-container">
+            <table class="table table-bordered table-hover">
                 <thead>
                     <tr>
-                        <th>URL</th>
-                                <th>Scan Date</th>
-                                <th>Result</th>
-                                <th>Confidence</th>
-                                <th>Risk Level</th>
+                        <th>Domain Name</th>
+                        <th>Status</th>
                     </tr>
                 </thead>
                 <tbody>
-                            <?php if (!empty($userScans)): ?>
-                                <?php foreach ($userScans as $scan): ?>
-                                <tr>
-                                    <td>
-                                        <a href="<?php echo htmlspecialchars($scan['url']); ?>" target="_blank" class="text-decoration-none">
-                                            <?php echo htmlspecialchars($scan['url']); ?>
-                                        </a>
-                                    </td>
-                                    <td><?php echo date('M j, Y H:i', strtotime($scan['scan_date'])); ?></td>
-                                    <td>
-                                        <span class="badge bg-<?php echo $scan['is_phishing'] ? 'danger' : 'success'; ?>">
-                                <?php echo $scan['is_phishing'] ? 'Phishing' : 'Safe'; ?>
-                            </span>
-                        </td>
-                                    <td><?php echo number_format($scan['confidence_score'], 1); ?>%</td>
-                                    <td>
-                                        <span class="badge-risk <?php echo strtolower($scan['risk_level']); ?>">
-                                            <?php echo $scan['risk_level']; ?>
-                                        </span>
-                                    </td>
-                    </tr>
-                    <?php endforeach; ?>
-                            <?php else: ?>
-                                <tr>
-                                    <td colspan="5" class="text-center text-muted py-4">
-                                        <i class="fas fa-history fa-2x mb-3"></i>
-                                        <p>No scan history found. Start scanning URLs to see your scan history here.</p>
-                                    </td>
-                                </tr>
-                            <?php endif; ?>
+                    <?php if (!empty($userScans)): ?>
+                        <?php foreach ($userScans as $domain): ?>
+                        <tr>
+                            <td>
+                                <strong><?php echo htmlspecialchars($domain['domain']); ?></strong>
+                            </td>
+                            <td>
+                                <?php if ($domain['is_blacklisted'] || $domain['phishing_count'] > 0): ?>
+                                    <span class="badge bg-danger">Phishing</span>
+                                <?php else: ?>
+                                    <span class="badge bg-success">Safe</span>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <tr>
+                            <td colspan="2" class="text-center text-muted py-4">
+                                <i class="fas fa-inbox fa-2x mb-3"></i>
+                                <p>No scans found. Start scanning URLs to see your scan reports here.</p>
+                            </td>
+                        </tr>
+                    <?php endif; ?>
                 </tbody>
             </table>
-                </div>
-            </div>
         </div>
     </div>
 
