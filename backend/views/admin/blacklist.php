@@ -203,6 +203,32 @@
         }
 
         /* Consistent Button Design */
+        .btn-safe {
+            padding: 0.6rem 1.2rem;
+            background: linear-gradient(135deg, var(--success-color) 0%, #17a673 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            text-decoration: none;
+            transition: all 0.3s ease;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-right: 0.5rem;
+        }
+
+        .btn-safe:hover {
+            background: linear-gradient(135deg, #17a673 0%, #13855c 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            color: white;
+            text-decoration: none;
+        }
+
         .btn-delete {
             padding: 0.6rem 1.2rem;
             background: linear-gradient(135deg, var(--danger-color) 0%, #c82333 100%);
@@ -417,6 +443,9 @@
             <a href="/url_phishing_project/public/admin/blacklist" class="nav-link active">
                 <i class="fas fa-ban"></i> Domain Blacklist
             </a>
+            <a href="/url_phishing_project/public/admin/whitelist" class="nav-link">
+                <i class="fas fa-check-circle"></i> Domain Whitelist
+            </a>
             <a href="/url_phishing_project/public/admin/users" class="nav-link">
                 <i class="fas fa-users"></i> Manage Users
             </a>
@@ -499,6 +528,10 @@
                                 </td>
                                 <td>
                                     <div class="action-buttons">
+                                        <button class="btn-safe" 
+                                                onclick="markAsSafe('<?php echo htmlspecialchars($entry['domain']); ?>')">
+                                            <i class="fas fa-check"></i> Safe
+                                        </button>
                                         <button class="btn-delete" 
                                                 onclick="deleteDomain(<?php echo $entry['id']; ?>, '<?php echo htmlspecialchars($entry['domain']); ?>')">
                                             <i class="fas fa-trash"></i> Delete
@@ -527,6 +560,48 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
     
     <script>
+    function markAsSafe(domain) {
+        if (confirm('Are you sure you want to mark "' + domain + '" as safe and move it to the whitelist?')) {
+            // Show loading state
+            const button = event.target;
+            const originalText = button.innerHTML;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Moving...';
+            button.disabled = true;
+
+            // Use AJAX to move domain to whitelist
+            fetch('/url_phishing_project/public/whitelist/action', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: 'domain=' + encodeURIComponent(domain) + '&reason=Moved from blacklist to whitelist by admin'
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Show success message
+                    alert(data.message);
+                    // Reload the page to reflect changes
+                    location.reload();
+                } else {
+                    // Show error message
+                    alert(data.message);
+                    // Reset button
+                    button.innerHTML = originalText;
+                    button.disabled = false;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Failed to move domain to whitelist. Please try again.');
+                // Reset button
+                button.innerHTML = originalText;
+                button.disabled = false;
+            });
+        }
+    }
+
     function deleteDomain(domainId, domainName) {
         if (confirm('Are you sure you want to remove "' + domainName + '" from the blacklist?')) {
             const form = document.createElement('form');

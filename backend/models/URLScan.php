@@ -929,23 +929,42 @@ class URLScan {
                 ];
             }
             
-            // 4. EXTRACT FEATURES FOR ML ANALYSIS
+            // 4. CHECK IF DOMAIN IS WHITELISTED
+            $whitelistCheck = $this->checkWhitelist($domain);
+            if ($whitelistCheck['is_whitelisted']) {
+                return [
+                    'is_phishing' => false,
+                    'confidence_score' => 100,
+                    'status' => 'whitelisted',
+                    'url' => $url,
+                    'domain' => $domain,
+                    'whitelist_info' => $whitelistCheck,
+                    'expert_analysis' => '✅ **WHITELISTED DOMAIN**: This domain has been marked as safe by the administrator and is in our whitelist. It was added to whitelist on ' . $whitelistCheck['added_date'] . '.',
+                    'whois_info' => $this->getGuaranteedWhois($domain),
+                    'already_whitelisted' => true,
+                    'scan_timestamp' => date('Y-m-d H:i:s'),
+                    'user_id' => $userId,
+                    'is_admin_scan' => $isAdmin
+                ];
+            }
+            
+            // 5. EXTRACT FEATURES FOR ML ANALYSIS
             $features = $this->extractFeatures($url);
             
-            // 5. CALL LOCAL PREDICTION MODEL FOR PHISHING DETECTION
+            // 6. CALL LOCAL PREDICTION MODEL FOR PHISHING DETECTION
             $phishingResult = $this->callLocalPhishingDetection($url);
             $isPhishing = $this->isPhishing($phishingResult);
             
-            // 6. CALCULATE CONFIDENCE SCORE
+            // 7. CALCULATE CONFIDENCE SCORE
             $confidenceScore = $this->calculateConfidenceScore($phishingResult, $features, $isPhishing, $url);
             
-            // 7. GET WHOIS DATA FROM WHOIS XML API
+            // 8. GET WHOIS DATA FROM WHOIS XML API
             $whoisData = $this->callWhoisXMLAPI($url);
             
-            // 8. BUILD EXPERT ANALYSIS
+            // 9. BUILD EXPERT ANALYSIS
             $expertAnalysis = $this->buildExpertAnalysis($url, $isPhishing, $features, $phishingResult, $confidenceScore);
             
-            // 9. PREPARE SCAN RESULT
+            // 10. PREPARE SCAN RESULT
             $scanResult = [
                 'url' => $url,
                 'domain' => $domain,
@@ -961,17 +980,17 @@ class URLScan {
                 'is_admin_scan' => $isAdmin
             ];
             
-            // 10. SAVE SCAN TO DATABASE
+            // 11. SAVE SCAN TO DATABASE
             $this->saveScanToDatabase($scanResult);
             
-            // 11. TRACK SCANNED DOMAIN (ALWAYS)
+            // 12. TRACK SCANNED DOMAIN (ALWAYS)
             $this->trackScannedDomain($domain, $scanResult);
             
-            // 12. CREATE DOMAIN REPORT IF PHISHING DETECTED
+            // 13. CREATE DOMAIN REPORT IF PHISHING DETECTED
             if ($isPhishing) {
                 $this->createDomainReport($domain, $scanResult);
                 
-                // 13. AUTO-ADD TO BLACKLIST IF HIGH CONFIDENCE PHISHING
+                // 14. AUTO-ADD TO BLACKLIST IF HIGH CONFIDENCE PHISHING
                 if ($confidenceScore >= 80) {
                     $blacklistResult = $this->autoAddToBlacklist($domain, $scanResult);
                     if ($blacklistResult) {
@@ -1017,6 +1036,30 @@ class URLScan {
         } catch (\Exception $e) {
             error_log("Blacklist check error: " . $e->getMessage());
             return ['is_blacklisted' => false];
+        }
+    }
+    
+    private function checkWhitelist($domain) {
+        try {
+            $pdo = $this->getDatabaseConnection();
+            $stmt = $pdo->prepare("SELECT * FROM domain_whitelist WHERE domain = ?");
+            $stmt->execute([$domain]);
+            $whitelistEntry = $stmt->fetch(PDO::FETCH_ASSOC);
+            
+            if ($whitelistEntry) {
+                return [
+                    'is_whitelisted' => true,
+                    'added_date' => $whitelistEntry['added_date'] ?? null,
+                    'added_by' => $whitelistEntry['added_by'] ?? null,
+                    'reason' => $whitelistEntry['reason'] ?? 'Marked safe by admin'
+                ];
+            }
+            
+            return ['is_whitelisted' => false];
+            
+        } catch (\Exception $e) {
+            error_log("Whitelist check error: " . $e->getMessage());
+            return ['is_whitelisted' => false];
         }
     }
     

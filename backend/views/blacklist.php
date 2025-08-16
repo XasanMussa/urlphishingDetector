@@ -142,6 +142,10 @@
                             ?></td>
                             <?php if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin'): ?>
                             <td>
+                                <button type="button" class="btn btn-success btn-sm me-2" 
+                                        onclick="markAsSafe('<?php echo htmlspecialchars($domain['domain']); ?>')">
+                                    <i class="fas fa-check"></i> Safe
+                                </button>
                                 <form action="/url_phishing_project/public/blacklist" method="post" style="display: inline;" 
                                       onsubmit="return confirm('Are you sure you want to remove this domain from the blacklist?');">
                                     <input type="hidden" name="action" value="delete">
@@ -161,5 +165,49 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    
+    <script>
+    function markAsSafe(domain) {
+        if (confirm('Are you sure you want to mark "' + domain + '" as safe and move it to the whitelist?')) {
+            // Show loading state
+            const button = event.target;
+            const originalText = button.innerHTML;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Moving...';
+            button.disabled = true;
+
+            // Use AJAX to move domain to whitelist
+            fetch('/url_phishing_project/public/whitelist/action', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: 'domain=' + encodeURIComponent(domain) + '&reason=Moved from blacklist to whitelist by admin'
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Show success message
+                    alert(data.message);
+                    // Reload the page to reflect changes
+                    location.reload();
+                } else {
+                    // Show error message
+                    alert(data.message);
+                    // Reset button
+                    button.innerHTML = originalText;
+                    button.disabled = false;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Failed to move domain to whitelist. Please try again.');
+                // Reset button
+                button.innerHTML = originalText;
+                button.disabled = false;
+            });
+        }
+    }
+    </script>
 </body>
 </html> 

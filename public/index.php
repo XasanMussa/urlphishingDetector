@@ -11,6 +11,7 @@ use App\Controllers\AdminController;
 use App\Controllers\UserController;
 use App\Controllers\DashboardController;
 use App\Controllers\BlacklistController;
+use App\Controllers\WhitelistController;
 use App\Controllers\ImportController;
 use App\Controllers\ProfileController;
 use App\Controllers\ScanController;
@@ -25,10 +26,12 @@ require_once __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'backe
 require_once __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'backend' . DIRECTORY_SEPARATOR . 'controllers' . DIRECTORY_SEPARATOR . 'BlacklistController.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'backend' . DIRECTORY_SEPARATOR . 'controllers' . DIRECTORY_SEPARATOR . 'ImportController.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'backend' . DIRECTORY_SEPARATOR . 'controllers' . DIRECTORY_SEPARATOR . 'ProfileController.php';
+require_once __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'backend' . DIRECTORY_SEPARATOR . 'controllers' . DIRECTORY_SEPARATOR . 'WhitelistController.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'backend' . DIRECTORY_SEPARATOR . 'controllers' . DIRECTORY_SEPARATOR . 'ScanController.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'backend' . DIRECTORY_SEPARATOR . 'models' . DIRECTORY_SEPARATOR . 'User.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'backend' . DIRECTORY_SEPARATOR . 'models' . DIRECTORY_SEPARATOR . 'URLScan.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'backend' . DIRECTORY_SEPARATOR . 'models' . DIRECTORY_SEPARATOR . 'APIKey.php';
+require_once __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'backend' . DIRECTORY_SEPARATOR . 'models' . DIRECTORY_SEPARATOR . 'DomainWhitelist.php';
 require_once __DIR__ . DIRECTORY_SEPARATOR . '..' . DIRECTORY_SEPARATOR . 'backend' . DIRECTORY_SEPARATOR . 'models' . DIRECTORY_SEPARATOR . 'DomainInfo.php';
 
 // Enable error reporting for debugging
@@ -160,6 +163,33 @@ switch ($route) {
         $blacklist->add();
         break;
 
+    case 'blacklist/action':
+        if (!isset($_SESSION['user_id'])) {
+            header('Location: /url_phishing_project/public/login');
+            exit;
+        }
+        $blacklist = new BlacklistController();
+        $blacklist->addToBlacklist();
+        break;
+
+    case 'whitelist':
+        if (!isset($_SESSION['user_id'])) {
+            header('Location: /url_phishing_project/public/login');
+            exit;
+        }
+        $whitelist = new WhitelistController();
+        $whitelist->index();
+        break;
+
+    case 'whitelist/action':
+        if (!isset($_SESSION['user_id'])) {
+            header('Location: /url_phishing_project/public/login');
+            exit;
+        }
+        $whitelist = new WhitelistController();
+        $whitelist->moveFromBlacklist();
+        break;
+
     case 'import':
         if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
             header('Location: /url_phishing_project/public/dashboard');
@@ -200,6 +230,7 @@ switch ($route) {
     case 'admin/reports':
     case 'admin/report_details':
     case 'admin/blacklist':
+    case 'admin/whitelist':
     case 'admin/scan':
         if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
             header('Location: /url_phishing_project/public/login');
@@ -221,9 +252,12 @@ switch ($route) {
             case 'admin/report_details':
                 $controller->reportDetails();
                 break;
-            case 'admin/blacklist':
-                $controller->blacklist();
-                break;
+                case 'admin/blacklist':
+        $controller->blacklist();
+        break;
+    case 'admin/whitelist':
+        $controller->whitelist();
+        break;
             case 'admin/scan':
                 $controller->scan();
                 break;

@@ -4,17 +4,20 @@ namespace App\Controllers;
 use App\Models\User;
 use App\Models\URLScan;
 use App\Models\DomainBlacklist;
+use App\Models\DomainWhitelist;
 use App\Models\DomainInfo;
 
 class AdminController {
     private $user;
     private $urlScan;
     private $blacklist;
+    private $whitelist;
     
     public function __construct() {
         $this->user = new User();
         $this->urlScan = new URLScan();
         $this->blacklist = new DomainBlacklist();
+        $this->whitelist = new DomainWhitelist();
         $this->checkAdminAccess();
     }
     
@@ -293,6 +296,103 @@ class AdminController {
                 echo json_encode([
                     'success' => false,
                     'message' => 'An error occurred while managing the blacklist.'
+                ]);
+                return;
+            }
+        }
+    }
+
+    public function whitelist() {
+        try {
+            $whitelist = new DomainWhitelist();
+            
+            // Handle POST actions
+            if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+                if (isset($_POST['action'])) {
+                    switch ($_POST['action']) {
+                        case 'add':
+                            if (isset($_POST['domain'])) {
+                                $domain = trim($_POST['domain']);
+                                $reason = isset($_POST['reason']) ? trim($_POST['reason']) : 'Admin whitelisted';
+                                
+                                // Check if this is an AJAX request
+                                if ($this->isAjaxRequest()) {
+                                    try {
+                                        if ($whitelist->addDomain($domain, $reason, $_SESSION['user_id'])) {
+                                            echo json_encode([
+                                                'success' => true,
+                                                'message' => 'Domain "' . htmlspecialchars($domain) . '" added to whitelist successfully'
+                                            ]);
+                                        } else {
+                                            echo json_encode([
+                                                'success' => false,
+                                                'message' => 'Failed to add domain to whitelist'
+                                            ]);
+                                        }
+                                    } catch (\Exception $e) {
+                                        echo json_encode([
+                                            'success' => false,
+                                            'message' => 'Error: ' . $e->getMessage()
+                                        ]);
+                                    }
+                                    return;
+                                } else {
+                                    // Regular form submission
+                                    if ($whitelist->addDomain($domain, $reason, $_SESSION['user_id'])) {
+                                        $_SESSION['success'] = "Domain added to whitelist successfully.";
+                                    } else {
+                                        $_SESSION['error'] = "Failed to add domain to whitelist.";
+                                    }
+                                }
+                            }
+                            break;
+                            
+                        case 'delete':
+                            if (isset($_POST['domain_id']) && !empty($_POST['domain_id'])) {
+                                $domainId = (int)$_POST['domain_id'];
+                                
+                                // First, get the domain info to confirm it exists
+                                $domainInfo = $whitelist->getDomainById($domainId);
+                                if ($domainInfo) {
+                                    if ($whitelist->deleteDomain($domainId)) {
+                                        $_SESSION['success'] = "Domain '{$domainInfo['domain']}' removed from whitelist successfully.";
+                                    } else {
+                                        $_SESSION['error'] = "Failed to remove domain from whitelist.";
+                                    }
+                                } else {
+                                    $_SESSION['error'] = "Domain not found in whitelist.";
+                                }
+                            } else {
+                                $_SESSION['error'] = "Invalid domain ID provided.";
+                            }
+                            break;
+                    }
+                }
+                
+                // Only redirect if not AJAX request
+                if (!$this->isAjaxRequest()) {
+                    header('Location: /url_phishing_project/public/admin/whitelist');
+                    exit;
+                }
+            }
+            
+            // Get all whitelisted domains
+            $domains = $whitelist->getAllDomains();
+            
+            // Set message if exists
+            $message = $_SESSION['success'] ?? $_SESSION['error'] ?? null;
+            $success = isset($_SESSION['success']);
+            
+            // Clear messages
+            unset($_SESSION['success'], $_SESSION['error']);
+            
+            include __DIR__ . '/../views/admin/whitelist.php';
+        } catch (\Exception $e) {
+            error_log("Error in whitelist: " . $e->getMessage());
+            if ($this->isAjaxRequest()) {
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'An error occurred while managing the whitelist.'
                 ]);
                 return;
             } else {

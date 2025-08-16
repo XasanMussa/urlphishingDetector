@@ -321,7 +321,12 @@ if ($_SESSION['role'] !== 'user') {
             <a href="/url_phishing_project/public/report" class="nav-link active">
                 <i class="fas fa-chart-bar"></i> Reports
             </a>
-
+            <a href="/url_phishing_project/public/blacklist" class="nav-link">
+                <i class="fas fa-ban"></i> Domain Blacklist
+            </a>
+            <a href="/url_phishing_project/public/whitelist" class="nav-link">
+                <i class="fas fa-check-circle"></i> Domain Whitelist
+            </a>
             <a href="/url_phishing_project/public/profile" class="nav-link">
                 <i class="fas fa-user"></i> Profile
             </a>

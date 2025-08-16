@@ -139,10 +139,18 @@ class BlacklistController {
                 }
             }
             
+            // Allow both regular users and admins to add domains to blacklist
+            // Regular users can add domains for manual blacklisting
+            $userId = $_SESSION['user_id'] ?? 'unknown';
+            $userRole = $_SESSION['role'] ?? 'user';
+            
+            // Add user info to reason for tracking
+            $finalReason = $reason . ' (Added by: ' . $userRole . ' - User ID: ' . $userId . ')';
+            
             try {
                 $pdo = $this->getDatabaseConnection();
                 
-                // Check if domain already exists
+                // Check if domain already exists in blacklist
                 $stmt = $pdo->prepare("SELECT id FROM domain_blacklist WHERE domain = ?");
                 $stmt->execute([$domain]);
                 
@@ -157,9 +165,23 @@ class BlacklistController {
                     }
                 }
                 
+                // Check if domain is whitelisted and remove it
+                $whitelistStmt = $pdo->prepare("SELECT id FROM domain_whitelist WHERE domain = ?");
+                $whitelistStmt->execute([$domain]);
+                $whitelistEntry = $whitelistStmt->fetch();
+                
+                if ($whitelistEntry) {
+                    // Remove from whitelist
+                    $deleteWhitelistStmt = $pdo->prepare("DELETE FROM domain_whitelist WHERE domain = ?");
+                    $deleteWhitelistStmt->execute([$domain]);
+                    
+                    // Update reason to indicate it was moved from whitelist
+                    $finalReason = $reason . ' (Moved from whitelist by: ' . $userRole . ' - User ID: ' . $userId . ')';
+                }
+                
                 // Add to blacklist
                 $stmt = $pdo->prepare("INSERT INTO domain_blacklist (domain, reason, added_by, added_date) VALUES (?, ?, ?, NOW())");
-                $stmt->execute([$domain, $reason, $_SESSION['user_id'] ?? 'admin']);
+                $stmt->execute([$domain, $finalReason, $userId]);
                 
                 if ($this->isAjaxRequest()) {
                     echo json_encode([
@@ -195,5 +217,9 @@ class BlacklistController {
     private function isAjaxRequest() {
         return !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && 
                strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) == 'xmlhttprequest';
+    }
+    
+    private function getDatabaseConnection() {
+        return \App\Config\Database::getDB();
     }
 } 

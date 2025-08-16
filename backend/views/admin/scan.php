@@ -78,6 +78,34 @@
         .scan-info li { padding: 0.5rem 0; color: var(--secondary-color); position: relative; padding-left: 1.5rem; }
         .scan-info li::before { content: '✓'; position: absolute; left: 0; color: var(--success-color); font-weight: bold; }
         @media (max-width: 768px) { .sidebar { transform: translateX(-100%); } .main-content { margin-left: 0; padding: 1rem; } .info-grid { grid-template-columns: 1fr; } .pattern-grid { grid-template-columns: 1fr; } .info-value { max-width: 150px; font-size: 0.8rem; } .info-value.long-text { max-width: 200px; } .info-value.very-long-text { max-width: 250px; } .risk-indicator { flex-direction: column; gap: 0.5rem; } .result-header h3 { font-size: 2rem; } .url-display { font-size: 1rem; padding: 0.75rem; } }
+
+        /* Blacklist Actions Styling */
+        .blacklist-actions {
+            margin-top: 1rem;
+        }
+
+        .blacklist-actions .form-control {
+            margin-top: 0.5rem;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 0.75rem;
+        }
+
+        .blacklist-actions .form-control:focus {
+            border-color: var(--warning-color);
+            box-shadow: 0 0 0 0.2rem rgba(246, 194, 62, 0.25);
+        }
+
+        .blacklist-actions .btn-warning {
+            background: var(--warning-color);
+            border-color: var(--warning-color);
+            color: #fff;
+        }
+
+        .blacklist-actions .btn-warning:hover {
+            background: #e0a800;
+            border-color: #d39e00;
+        }
     </style>
 </head>
 <body>
@@ -380,19 +408,32 @@
                                 </div>
                     <?php endif; */ ?>
 
-                        <!-- Add to Blacklist Form -->
-                        <?php if ($isPhishing): ?>
+                        <!-- Manual Blacklist Actions - Only show for non-whitelisted domains -->
+                        <?php if ((!isset($scanResult['status']) || $scanResult['status'] !== 'whitelisted') && (!isset($scanResult['already_whitelisted']) || !$scanResult['already_whitelisted'])): ?>
                         <div class="info-card">
-                            <h4><i class="fas fa-ban"></i> Add to Blacklist</h4>
+                            <h4><i class="fas fa-ban"></i> Manual Blacklist Actions</h4>
                             <div class="blacklist-form">
                                 <p><strong>Domain:</strong> <?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?></p>
-                                <p><strong>Reason:</strong> Detected as phishing by AI scan</p>
-                                <button type="button" class="btn btn-danger btn-lg" onclick="addToBlacklist('<?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?>', 'Detected as phishing by AI scan')">
-                                    <i class="fas fa-ban"></i> Add to Blacklist
-                                </button>
+                                <p><strong>Current Status:</strong> 
+                                    <span class="badge <?php echo $isPhishing ? 'bg-danger' : 'bg-success'; ?>">
+                                        <?php echo $isPhishing ? 'Detected as Phishing' : 'Detected as Safe'; ?>
+                                    </span>
+                                </p>
+                                <p><strong>Action:</strong> If you believe this domain should be blacklisted regardless of the scan result, you can manually add it to the blacklist.</p>
+                                
+                                <div class="blacklist-actions">
+                                    <button type="button" class="btn btn-warning btn-lg" onclick="addToBlacklist('<?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?>', 'Manually blacklisted by admin - scan result: <?php echo $isPhishing ? 'phishing' : 'safe'; ?>')">
+                                        <i class="fas fa-ban"></i> Add to Blacklist
+                                    </button>
+                                    
+                                    <div class="mt-3">
+                                        <label for="customReason" class="form-label">Custom Reason (Optional):</label>
+                                        <input type="text" class="form-control" id="customReason" placeholder="Enter custom reason for blacklisting...">
+                                    </div>
+                                </div>
                             </div>
                         </div>
-                    <?php endif; ?>
+                        <?php endif; ?>
 
                         <!-- Blacklisted Domain Notice -->
                         <?php if (isset($scanResult['already_blacklisted']) && $scanResult['already_blacklisted']): ?>
@@ -612,7 +653,15 @@
 
                     // Add domain to blacklist via AJAX
                     function addToBlacklist(domain, reason) {
-                        if (confirm('Are you sure you want to add ' + domain + ' to the blacklist?')) {
+                        // Check for custom reason
+                        const customReasonInput = document.getElementById('customReason');
+                        let finalReason = reason;
+                        
+                        if (customReasonInput && customReasonInput.value.trim()) {
+                            finalReason = customReasonInput.value.trim();
+                        }
+                        
+                        if (confirm('Are you sure you want to add ' + domain + ' to the blacklist?\n\nReason: ' + finalReason)) {
                             // Show loading state
                             const button = event.target;
                             const originalText = button.innerHTML;
@@ -626,7 +675,7 @@
                                     'Content-Type': 'application/x-www-form-urlencoded',
                                     'X-Requested-With': 'XMLHttpRequest'
                                 },
-                                body: 'action=add&domain=' + encodeURIComponent(domain) + '&reason=' + encodeURIComponent(reason)
+                                body: 'action=add&domain=' + encodeURIComponent(domain) + '&reason=' + encodeURIComponent(finalReason)
                             })
                             .then(response => response.json())
                             .then(data => {

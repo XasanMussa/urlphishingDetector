@@ -659,6 +659,34 @@ if ($_SESSION['role'] !== 'user') {
             border-radius: 4px;
             transition: width 0.8s ease;
         }
+
+        /* Blacklist Actions Styling */
+        .blacklist-actions {
+            margin-top: 1rem;
+        }
+
+        .blacklist-actions .form-control {
+            margin-top: 0.5rem;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 0.75rem;
+        }
+
+        .blacklist-actions .form-control:focus {
+            border-color: var(--warning-color);
+            box-shadow: 0 0 0 0.2rem rgba(246, 194, 62, 0.25);
+        }
+
+        .blacklist-actions .btn-warning {
+            background: var(--warning-color);
+            border-color: var(--warning-color);
+            color: #fff;
+        }
+
+        .blacklist-actions .btn-warning:hover {
+            background: #e0a800;
+            border-color: #d39e00;
+        }
     </style>
 </head>
 <body>
@@ -676,6 +704,12 @@ if ($_SESSION['role'] !== 'user') {
             </a>
             <a href="/url_phishing_project/public/report" class="nav-link">
                 <i class="fas fa-file-alt"></i> Scan Reports
+            </a>
+            <a href="/url_phishing_project/public/blacklist" class="nav-link">
+                <i class="fas fa-ban"></i> Domain Blacklist
+            </a>
+            <a href="/url_phishing_project/public/whitelist" class="nav-link">
+                <i class="fas fa-check-circle"></i> Domain Whitelist
             </a>
             <a href="/url_phishing_project/public/profile" class="nav-link">
                 <i class="fas fa-user"></i> Profile
@@ -786,6 +820,193 @@ if ($_SESSION['role'] !== 'user') {
                             echo '</div>';
                         }
                         
+                        return;
+                    }
+                    
+                    // Check for whitelisted domain
+                    if (isset($scanResult['status']) && $scanResult['status'] === 'whitelisted') {
+                        ?>
+                        <div class="scan-result">
+                            <!-- Main Result Badge - Green for Whitelisted -->
+                            <div class="result-badge bg-success">
+                                <div class="result-icon">
+                                    <i class="fas fa-shield-check fa-3x"></i>
+                                </div>
+                                <div class="result-content">
+                                    <h1 class="result-title">WHITELISTED</h1>
+                                    
+                                    <!-- Confidence Score Display -->
+                                    <div class="confidence-display">
+                                        <div class="confidence-label">Confidence Score</div>
+                                        <div class="confidence-value">100%</div>
+                                        <div class="confidence-bar">
+                                            <div class="confidence-fill" style="width: 100%"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <!-- Whitelist Information Card -->
+                            <div class="info-card">
+                                <h4><i class="fas fa-check-circle" style="color: #28a745;"></i> Whitelisted Domain</h4>
+                                <div class="whitelist-info">
+                                    <p><strong>Domain:</strong> <?php echo htmlspecialchars($scanResult['domain'] ?? 'N/A'); ?></p>
+                                    <p><strong>Status:</strong> This domain has been marked safe by the administrator.</p>
+                                    <?php if (isset($scanResult['whitelist_info'])): ?>
+                                    <p><strong>Added Date:</strong> <?php echo htmlspecialchars($scanResult['whitelist_info']['added_date'] ?? 'N/A'); ?></p>
+                                    <p><strong>Reason:</strong> <?php echo htmlspecialchars($scanResult['whitelist_info']['reason'] ?? 'Marked safe by admin'); ?></p>
+                                    <?php endif; ?>
+                                    
+                                    <!-- Admin Actions for Whitelisted Domains -->
+                                    <?php if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin'): ?>
+                                    <div class="admin-actions" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #e9ecef;">
+                                        <button type="button" class="btn btn-warning btn-sm" onclick="removeFromWhitelist('<?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?>')">
+                                            <i class="fas fa-times-circle"></i> Remove from Whitelist
+                                        </button>
+                                    </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                            
+                            <!-- URL Information -->
+                            <div class="url-info">
+                                <h4><i class="fas fa-link"></i> URL Information</h4>
+                                <div class="url-display"><?php echo htmlspecialchars($scanResult['url'] ?? ''); ?></div>
+                            </div>
+                            
+                            <!-- WHOIS Information -->
+                            <?php if (isset($scanResult['whois_info']) && !empty($scanResult['whois_info'])): ?>
+                            <div class="info-card">
+                                <h4><i class="fas fa-info-circle"></i> WHOIS Information</h4>
+                                <div class="whois-grid">
+                                    <?php foreach ($scanResult['whois_info'] as $key => $value): ?>
+                                    <?php if ($value !== 'Unknown' && $value !== null && $value !== ''): ?>
+                                    <div class="whois-item">
+                                        <strong><?php echo htmlspecialchars($key); ?>:</strong> 
+                                        <span><?php echo htmlspecialchars($value); ?></span>
+                                    </div>
+                                    <?php endif; ?>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                            <?php endif; ?>
+                            
+                            <!-- Expert Analysis -->
+                            <?php if (isset($scanResult['expert_analysis']) && !empty($scanResult['expert_analysis'])): ?>
+                            <div class="info-card">
+                                <h4><i class="fas fa-brain"></i> Expert Analysis</h4>
+                                <div class="expert-analysis">
+                                    <?php echo nl2br(htmlspecialchars($scanResult['expert_analysis'])); ?>
+                                </div>
+                            </div>
+                            <?php endif; ?>
+
+                            <!-- URL Analysis -->
+                            <?php 
+                            // Check if URL Analysis has any real data
+                            $features = $scanResult['features'] ?? [];
+                            $urlAnalysisKeys = ['URL Length', 'Domain Length', 'Path Length'];
+                            $hasUrlAnalysis = false;
+                            foreach ($urlAnalysisKeys as $key) {
+                                if (isset($features[$key]) && $features[$key] !== 'N/A' && $features[$key] !== null && $features[$key] !== '') {
+                                    $hasUrlAnalysis = true;
+                                    break;
+                                }
+                            }
+                            ?>
+                            <?php if ($hasUrlAnalysis): ?>
+                            <div class="info-card">
+                                <h4><i class="fas fa-chart-bar"></i> URL Analysis</h4>
+                                <div class="analysis-grid">
+                                    <?php foreach ($urlAnalysisKeys as $key): ?>
+                                    <?php if (isset($features[$key]) && $features[$key] !== 'N/A' && $features[$key] !== null && $features[$key] !== ''): ?>
+                                    <div class="analysis-item">
+                                        <strong><?php echo htmlspecialchars($key); ?>:</strong> 
+                                        <span><?php echo htmlspecialchars($features[$key]); ?></span>
+                                    </div>
+                                    <?php endif; ?>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                            <?php endif; ?>
+
+                            <!-- Security Checks -->
+                            <?php
+                            // Check if Security Checks has any real data
+                            $securityKeys = ['Uses HTTPS', 'Contains IP Address', 'Contains Special Chars'];
+                            $hasSecurity = false;
+                            foreach ($securityKeys as $key) {
+                                if (isset($features[$key]) && $features[$key] !== 'N/A' && $features[$key] !== null && $features[$key] !== '') {
+                                    $hasSecurity = true;
+                                    break;
+                                }
+                            }
+                            ?>
+                            <?php if ($hasSecurity): ?>
+                            <div class="info-card">
+                                <h4><i class="fas fa-shield-alt"></i> Security Checks</h4>
+                                <div class="analysis-grid">
+                                    <?php foreach ($securityKeys as $key): ?>
+                                    <?php if (isset($features[$key]) && $features[$key] !== 'N/A' && $features[$key] !== null && $features[$key] !== ''): ?>
+                                    <div class="analysis-item">
+                                        <strong><?php echo htmlspecialchars($key); ?>:</strong> 
+                                        <span><?php echo htmlspecialchars($features[$key]); ?></span>
+                                    </div>
+                                    <?php endif; ?>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                            <?php endif; ?>
+
+                            <!-- Suspicious Patterns -->
+                            <?php
+                            // Check if Suspicious Patterns has any real data
+                            $suspiciousKeys = ['Contains Random String', 'Suspicious Words', 'Contains Brand Name', 'Suspicious TLD'];
+                            $hasSuspicious = false;
+                            foreach ($suspiciousKeys as $key) {
+                                if (isset($features[$key]) && $features[$key] !== 'N/A' && $features[$key] !== null && $features[$key] !== '' && $features[$key] !== 0) {
+                                    $hasSuspicious = true;
+                                    break;
+                                }
+                            }
+                            ?>
+                            <?php if ($hasSuspicious): ?>
+                            <div class="info-card">
+                                <h4><i class="fas fa-exclamation-triangle"></i> Suspicious Patterns</h4>
+                                <div class="analysis-grid">
+                                    <?php foreach ($suspiciousKeys as $key): ?>
+                                    <?php if (isset($features[$key]) && $features[$key] !== 'N/A' && $features[$key] !== null && $features[$key] !== '' && $features[$key] !== 0): ?>
+                                    <div class="analysis-item">
+                                        <strong><?php echo htmlspecialchars($key); ?>:</strong> 
+                                        <span><?php echo htmlspecialchars($features[$key]); ?></span>
+                                    </div>
+                                    <?php endif; ?>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                            <?php endif; ?>
+
+                            <!-- Blacklisted Domain Notice -->
+                            <?php if (isset($scanResult['already_blacklisted']) && $scanResult['already_blacklisted']): ?>
+                            <div class="info-card alert alert-warning">
+                                <h4><i class="fas fa-exclamation-triangle"></i> Domain Already Blacklisted</h4>
+                                <div class="blacklist-notice">
+                                    <p><strong>Domain:</strong> <?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?></p>
+                                    <p><strong>Status:</strong> This domain is already in our blacklist as a known phishing site.</p>
+                                    <p><strong>Added Date:</strong> <?php echo htmlspecialchars($scanResult['blacklist_info']['added_date'] ?? 'Unknown'); ?></p>
+                                    <p><strong>Reason:</strong> <?php echo htmlspecialchars($scanResult['blacklist_info']['reason'] ?? 'Known phishing domain'); ?></p>
+                                </div>
+                            </div>
+                            <?php endif; ?>
+
+                            <!-- Scan Actions -->
+                            <div class="scan-actions">
+                                <a href="/url_phishing_project/public/scan" class="btn btn-primary">
+                                    <i class="fas fa-search"></i> Scan Another URL
+                                </a>
+                            </div>
+                        </div>
+                        <?php
                         return;
                     }
 
@@ -957,16 +1178,29 @@ if ($_SESSION['role'] !== 'user') {
                                 </div>
                     <?php endif; */ ?>
 
-                    <!-- Report as Phishing (for users) -->
-                    <?php if ($isPhishing): ?>
+                    <!-- Manual Blacklist Actions - Only show for non-whitelisted domains -->
+                    <?php if ((!isset($scanResult['status']) || $scanResult['status'] !== 'whitelisted') && (!isset($scanResult['already_whitelisted']) || !$scanResult['already_whitelisted'])): ?>
                     <div class="info-card">
-                        <h4><i class="fas fa-flag"></i> Report Phishing Site</h4>
+                        <h4><i class="fas fa-ban"></i> Manual Blacklist Actions</h4>
                         <div class="blacklist-form">
                             <p><strong>Domain:</strong> <?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?></p>
-                            <p><strong>Reason:</strong> Reported by user as phishing</p>
-                            <button type="button" class="btn btn-danger btn-lg" onclick="addToBlacklist('<?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?>', 'Reported by user as phishing')">
-                                <i class="fas fa-flag"></i> Report as Phishing
-                            </button>
+                            <p><strong>Current Status:</strong> 
+                                <span class="badge <?php echo $isPhishing ? 'bg-danger' : 'bg-success'; ?>">
+                                    <?php echo $isPhishing ? 'Detected as Phishing' : 'Detected as Safe'; ?>
+                                </span>
+                            </p>
+                            <p><strong>Action:</strong> If you believe this domain should be blacklisted regardless of the scan result, you can manually add it to the blacklist.</p>
+                            
+                            <div class="blacklist-actions">
+                                <button type="button" class="btn btn-warning btn-lg" onclick="addToBlacklist('<?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?>', 'Manually blacklisted by user - scan result: <?php echo $isPhishing ? 'phishing' : 'safe'; ?>')">
+                                    <i class="fas fa-ban"></i> Add to Blacklist
+                                </button>
+                                
+                                <div class="mt-3">
+                                    <label for="customReason" class="form-label">Custom Reason (Optional):</label>
+                                    <input type="text" class="form-control" id="customReason" placeholder="Enter custom reason for blacklisting...">
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <?php endif; ?>
@@ -1058,7 +1292,15 @@ if ($_SESSION['role'] !== 'user') {
 
                 // Add domain to blacklist via AJAX
                 function addToBlacklist(domain, reason) {
-                    if (confirm('Are you sure you want to add ' + domain + ' to the blacklist?')) {
+                    // Check for custom reason
+                    const customReasonInput = document.getElementById('customReason');
+                    let finalReason = reason;
+                    
+                    if (customReasonInput && customReasonInput.value.trim()) {
+                        finalReason = customReasonInput.value.trim();
+                    }
+                    
+                    if (confirm('Are you sure you want to add ' + domain + ' to the blacklist?\n\nReason: ' + finalReason)) {
                         // Show loading state
                         const button = event.target;
                         const originalText = button.innerHTML;
@@ -1066,13 +1308,13 @@ if ($_SESSION['role'] !== 'user') {
                         button.disabled = true;
 
                         // Use AJAX to add to blacklist without page redirect
-                        fetch('/url_phishing_project/public/blacklist', {
+                        fetch('/url_phishing_project/public/blacklist/action', {
                             method: 'POST',
                             headers: {
                                 'Content-Type': 'application/x-www-form-urlencoded',
                                 'X-Requested-With': 'XMLHttpRequest'
                             },
-                            body: 'action=add&domain=' + encodeURIComponent(domain) + '&reason=' + encodeURIComponent(reason)
+                            body: 'domain=' + encodeURIComponent(domain) + '&reason=' + encodeURIComponent(finalReason)
                         })
                         .then(response => response.json())
                         .then(data => {
@@ -1094,6 +1336,92 @@ if ($_SESSION['role'] !== 'user') {
                         .catch(error => {
                             console.error('Error:', error);
                             alert('Failed to add domain to blacklist. Please try again.');
+                            // Reset button
+                            button.innerHTML = originalText;
+                            button.disabled = false;
+                        });
+                    }
+                }
+                
+                // Remove domain from whitelist via AJAX
+                function removeFromWhitelist(domain) {
+                    if (confirm('Are you sure you want to remove ' + domain + ' from the whitelist?')) {
+                        // Show loading state
+                        const button = event.target;
+                        const originalText = button.innerHTML;
+                        button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Removing...';
+                        button.disabled = true;
+
+                        // Use AJAX to remove from whitelist
+                        fetch('/url_phishing_project/public/whitelist/action', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded',
+                                'X-Requested-With': 'XMLHttpRequest'
+                            },
+                            body: 'action=delete&domain=' + encodeURIComponent(domain)
+                        })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success) {
+                                // Show success message
+                                alert(data.message);
+                                // Reload the page to show updated scan result
+                                location.reload();
+                            } else {
+                                // Show error message
+                                alert(data.message);
+                                // Reset button
+                                button.innerHTML = originalText;
+                                button.disabled = false;
+                            }
+                        })
+                        .catch(error => {
+                            console.error('Error:', error);
+                            alert('Failed to remove domain from whitelist. Please try again.');
+                            // Reset button
+                            button.innerHTML = originalText;
+                            button.disabled = false;
+                        });
+                    }
+                }
+                
+                // Move domain from whitelist to blacklist via AJAX
+                function moveToBlacklist(domain, reason) {
+                    if (confirm('Are you sure you want to move ' + domain + ' from whitelist to blacklist?\n\nReason: ' + reason)) {
+                        // Show loading state
+                        const button = event.target;
+                        const originalText = button.innerHTML;
+                        button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Moving...';
+                        button.disabled = true;
+
+                        // Use AJAX to move from whitelist to blacklist
+                        fetch('/url_phishing_project/public/whitelist/action', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded',
+                                'X-Requested-With': 'XMLHttpRequest'
+                            },
+                            body: 'action=move_to_blacklist&domain=' + encodeURIComponent(domain) + '&reason=' + encodeURIComponent(reason)
+                        })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success) {
+                                // Show success message
+                                alert(data.message);
+                                // Reload the page to show updated scan result
+                                location.reload();
+                            } else {
+                                // Show error message
+                                alert(data.message);
+                                // Reset button
+                                button.innerHTML = originalText;
+                                button.disabled = false;
+                            }
+                        })
+                        .catch(error => {
+                            console.error('Error:', error);
+                            alert('Failed to move domain to blacklist. Please try again.');
                             // Reset button
                             button.innerHTML = originalText;
                             button.disabled = false;
