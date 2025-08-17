@@ -104,4 +104,26 @@ class DomainWhitelist {
             throw $e;
         }
     }
+    
+    public function moveFromWhitelistToBlacklist($domain, $reason, $userId) {
+        try {
+            $this->db->beginTransaction();
+            
+            // Remove from whitelist
+            $stmt = $this->db->prepare("DELETE FROM domain_whitelist WHERE domain = ?");
+            $stmt->execute([$domain]);
+            
+            // Add to blacklist
+            $stmt = $this->db->prepare(
+                "INSERT INTO domain_blacklist (domain, reason, added_by) VALUES (?, ?, ?)"
+            );
+            $stmt->execute([$domain, $reason, $userId]);
+            
+            $this->db->commit();
+            return true;
+        } catch (\Exception $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
 }

@@ -366,6 +366,70 @@ class AdminController {
                                 $_SESSION['error'] = "Invalid domain ID provided.";
                             }
                             break;
+                            
+                        case 'move_to_blacklist':
+                            if (isset($_POST['domain']) && isset($_POST['domain_id'])) {
+                                $domain = trim($_POST['domain']);
+                                $domainId = (int)$_POST['domain_id'];
+                                $reason = isset($_POST['reason']) ? trim($_POST['reason']) : 'Moved from whitelist by admin';
+                                
+                                // Check if this is an AJAX request
+                                if ($this->isAjaxRequest()) {
+                                    try {
+                                        // First, get the domain info to confirm it exists
+                                        $domainInfo = $whitelist->getDomainById($domainId);
+                                        if (!$domainInfo) {
+                                            echo json_encode([
+                                                'success' => false,
+                                                'message' => 'Domain not found in whitelist'
+                                            ]);
+                                            return;
+                                        }
+                                        
+                                        // Move domain from whitelist to blacklist
+                                        if ($whitelist->moveFromWhitelistToBlacklist($domain, $reason, $_SESSION['user_id'])) {
+                                            echo json_encode([
+                                                'success' => true,
+                                                'message' => 'Domain "' . htmlspecialchars($domain) . '" moved from whitelist to blacklist successfully'
+                                            ]);
+                                        } else {
+                                            echo json_encode([
+                                                'success' => false,
+                                                'message' => 'Failed to move domain from whitelist to blacklist'
+                                            ]);
+                                        }
+                                    } catch (\Exception $e) {
+                                        echo json_encode([
+                                            'success' => false,
+                                            'message' => 'Error: ' . $e->getMessage()
+                                        ]);
+                                    }
+                                    return;
+                                } else {
+                                    // Regular form submission
+                                    $domainInfo = $whitelist->getDomainById($domainId);
+                                    if ($domainInfo) {
+                                        if ($whitelist->moveFromWhitelistToBlacklist($domain, $reason, $_SESSION['user_id'])) {
+                                            $_SESSION['success'] = "Domain moved from whitelist to blacklist successfully.";
+                                        } else {
+                                            $_SESSION['error'] = "Failed to move domain from whitelist to blacklist.";
+                                        }
+                                    } else {
+                                        $_SESSION['error'] = "Domain not found in whitelist.";
+                                    }
+                                }
+                            } else {
+                                if ($this->isAjaxRequest()) {
+                                    echo json_encode([
+                                        'success' => false,
+                                        'message' => 'Invalid domain information provided'
+                                    ]);
+                                    return;
+                                } else {
+                                    $_SESSION['error'] = "Invalid domain information provided.";
+                                }
+                            }
+                            break;
                     }
                 }
                 

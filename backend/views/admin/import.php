@@ -204,6 +204,38 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
         .btn-import-all {
             margin-top: 1rem;
         }
+
+        .action-buttons {
+            display: flex;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .btn-safe {
+            background: linear-gradient(135deg, var(--success-color) 0%, #17a673 100%);
+            border: none;
+            color: white;
+            transition: all 0.3s ease;
+        }
+
+        .btn-safe:hover {
+            background: linear-gradient(135deg, #17a673 0%, #13855c 100%);
+            transform: translateY(-2px);
+            color: white;
+        }
+
+        .btn-blacklist {
+            background: linear-gradient(135deg, var(--danger-color) 0%, #c82333 100%);
+            border: none;
+            color: white;
+            transition: all 0.3s ease;
+        }
+
+        .btn-blacklist:hover {
+            background: linear-gradient(135deg, #c82333 0%, #a71e2a 100%);
+            transform: translateY(-2px);
+            color: white;
+        }
     </style>
 </head>
 <body>
@@ -224,6 +256,9 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
             </a>
             <a href="/url_phishing_project/public/admin/blacklist" class="nav-link">
                 <i class="fas fa-ban"></i> Domain Blacklist
+            </a>
+            <a href="/url_phishing_project/public/admin/whitelist" class="nav-link">
+                <i class="fas fa-shield-alt"></i> Domain Whitelist
             </a>
             <a href="/url_phishing_project/public/admin/users" class="nav-link">
                 <i class="fas fa-users"></i> Manage Users
@@ -337,14 +372,23 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
                                         </span>
                                     </td>
                                 <td>
-                                    <button class="btn btn-sm btn-outline-primary" onclick="viewDetails('<?php echo htmlspecialchars($result['domain']); ?>', <?php echo htmlspecialchars(json_encode($result)); ?>)">
-                                        <i class="fas fa-eye"></i> Details
-                                    </button>
-                                    <?php if ($result['status'] === 'phishing'): ?>
-                                    <button class="btn btn-sm btn-outline-danger" onclick="addToBlacklist('<?php echo htmlspecialchars($result['domain']); ?>')">
-                                        <i class="fas fa-ban"></i> Blacklist
-                                    </button>
-                                    <?php endif; ?>
+                                    <div class="action-buttons">
+                                        <button class="btn btn-sm btn-outline-primary" onclick="viewDetails('<?php echo htmlspecialchars($result['domain']); ?>', <?php echo htmlspecialchars(json_encode($result)); ?>)">
+                                            <i class="fas fa-eye"></i> Details
+                                        </button>
+                                        <?php if ($result['status'] === 'phishing'): ?>
+                                        <button class="btn btn-sm btn-safe" onclick="addToWhitelist('<?php echo htmlspecialchars($result['domain']); ?>')">
+                                            <i class="fas fa-shield-alt"></i> Safe
+                                        </button>
+                                        <button class="btn btn-sm btn-blacklist" onclick="addToBlacklist('<?php echo htmlspecialchars($result['domain']); ?>')">
+                                            <i class="fas fa-ban"></i> Blacklist
+                                        </button>
+                                        <?php elseif ($result['status'] === 'safe'): ?>
+                                        <button class="btn btn-sm btn-blacklist" onclick="addToBlacklist('<?php echo htmlspecialchars($result['domain']); ?>')">
+                                            <i class="fas fa-ban"></i> Add to Blacklist
+                                        </button>
+                                        <?php endif; ?>
+                                    </div>
                                 </td>
                                 </tr>
                                 <?php endforeach; ?>
@@ -573,6 +617,51 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
                 .catch(error => {
                     console.error('Error:', error);
                     alert('Failed to add domain to blacklist. Please try again.');
+                    // Reset button
+                    button.innerHTML = originalText;
+                    button.disabled = false;
+                });
+            }
+        }
+
+        // Add domain to whitelist
+        function addToWhitelist(domain) {
+            if (confirm('Are you sure you want to mark ' + domain + ' as safe and add it to the whitelist?')) {
+                // Show loading state
+                const button = event.target;
+                const originalText = button.innerHTML;
+                button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Adding...';
+                button.disabled = true;
+
+                // Use AJAX to add to whitelist without page redirect
+                fetch('/url_phishing_project/public/admin/whitelist', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: 'action=add&domain=' + encodeURIComponent(domain) + '&reason=Marked as safe from import scan'
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        // Show success message
+                        alert(data.message);
+                        // Update the button to show it's been added
+                        button.innerHTML = '<i class="fas fa-check"></i> Added';
+                        button.className = 'btn btn-sm btn-success';
+                        button.disabled = true;
+                    } else {
+                        // Show error message
+                        alert(data.message);
+                        // Reset button
+                        button.innerHTML = originalText;
+                        button.disabled = false;
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('Failed to add domain to whitelist. Please try again.');
                     // Reset button
                     button.innerHTML = originalText;
                     button.disabled = false;

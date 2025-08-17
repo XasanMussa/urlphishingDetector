@@ -372,6 +372,9 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
             <a href="/url_phishing_project/public/admin/blacklist" class="nav-link">
                 <i class="fas fa-ban"></i> Domain Blacklist
             </a>
+            <a href="/url_phishing_project/public/admin/whitelist" class="nav-link">
+                <i class="fas fa-shield-alt"></i> Domain Whitelist
+            </a>
             <a href="/url_phishing_project/public/admin/users" class="nav-link">
                 <i class="fas fa-users"></i> Manage Users
             </a>

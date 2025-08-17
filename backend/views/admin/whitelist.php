@@ -224,6 +224,32 @@
             text-decoration: none;
         }
 
+        .btn-blacklist {
+            padding: 0.6rem 1.2rem;
+            background: linear-gradient(135deg, var(--warning-color) 0%, #e0a800 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            text-decoration: none;
+            transition: all 0.3s ease;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            margin-right: 0.5rem;
+        }
+
+        .btn-blacklist:hover {
+            background: linear-gradient(135deg, #e0a800 0%, #c69500 100%);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+            color: white;
+            text-decoration: none;
+        }
+
         .btn-add {
             padding: 0.75rem 1.5rem;
             background: linear-gradient(135deg, var(--success-color) 0%, #17a673 100%);
@@ -413,6 +439,10 @@
                                 </td>
                                 <td>
                                     <div class="action-buttons">
+                                        <button class="btn-blacklist" 
+                                                onclick="moveToBlacklist('<?php echo htmlspecialchars($entry['domain']); ?>', '<?php echo htmlspecialchars($entry['id']); ?>')">
+                                            <i class="fas fa-ban"></i> Move to Blacklist
+                                        </button>
                                         <button class="btn-delete" 
                                                 onclick="deleteDomain(<?php echo $entry['id']; ?>, '<?php echo htmlspecialchars($entry['domain']); ?>')">
                                             <i class="fas fa-trash"></i> Delete
@@ -461,6 +491,48 @@
             form.appendChild(domainIdInput);
             document.body.appendChild(form);
             form.submit();
+        }
+    }
+
+    function moveToBlacklist(domain, domainId) {
+        if (confirm('Are you sure you want to move "' + domain + '" from whitelist to blacklist?')) {
+            // Show loading state
+            const button = event.target;
+            const originalText = button.innerHTML;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Moving...';
+            button.disabled = true;
+
+            // Use AJAX to move to blacklist
+            fetch('/url_phishing_project/public/admin/whitelist', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: 'action=move_to_blacklist&domain=' + encodeURIComponent(domain) + '&domain_id=' + encodeURIComponent(domainId) + '&reason=Moved from whitelist by admin'
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Show success message
+                    alert(data.message);
+                    // Reload the page to reflect changes
+                    window.location.reload();
+                } else {
+                    // Show error message
+                    alert(data.message);
+                    // Reset button
+                    button.innerHTML = originalText;
+                    button.disabled = false;
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Failed to move domain to blacklist. Please try again.');
+                // Reset button
+                button.innerHTML = originalText;
+                button.disabled = false;
+            });
         }
     }
 
