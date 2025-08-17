@@ -990,13 +990,11 @@ class URLScan {
             if ($isPhishing) {
                 $this->createDomainReport($domain, $scanResult);
                 
-                // 14. AUTO-ADD TO BLACKLIST IF HIGH CONFIDENCE PHISHING
-                if ($confidenceScore >= 80) {
-                    $blacklistResult = $this->autoAddToBlacklist($domain, $scanResult);
-                    if ($blacklistResult) {
-                        $scanResult['auto_blacklisted'] = true;
-                        $scanResult['blacklist_message'] = "Domain automatically added to blacklist due to high confidence phishing detection.";
-                    }
+                // 14. AUTO-ADD TO BLACKLIST FOR ALL PHISHING DETECTIONS
+                $blacklistResult = $this->autoAddToBlacklist($domain, $scanResult);
+                if ($blacklistResult) {
+                    $scanResult['auto_blacklisted'] = true;
+                    $scanResult['blacklist_message'] = "Domain automatically added to blacklist due to phishing detection.";
                 }
             }
             
@@ -2870,11 +2868,8 @@ class URLScan {
                 return true; // Already blacklisted
             }
             
-            // Only auto-blacklist if confidence is very high (>80%) and it's not a legitimate domain
-            if ($scanResult['confidence_score'] < 80) {
-                error_log("Skipping auto-blacklist - confidence too low: " . $domain . " (" . $scanResult['confidence_score'] . "%)");
-                return false;
-            }
+            // Auto-blacklist all phishing domains (not just high confidence ones)
+            // but still skip legitimate domains
             
             // Add to blacklist
             $reason = "Auto-blacklisted: High confidence phishing detection (" . $scanResult['confidence_score'] . "%) - " . date('Y-m-d H:i:s');

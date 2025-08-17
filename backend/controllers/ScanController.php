@@ -43,7 +43,7 @@ class ScanController {
         } catch (\Exception $e) {
             error_log("Error in user scan: " . $e->getMessage());
             $_SESSION['error'] = "An error occurred while scanning the URL.";
-            header('Location: /url_phishing_project/public/dashboard');
+            header('Location: /url_phishing_project/public/scan');
             exit;
         }
     }

@@ -687,29 +687,75 @@ if ($_SESSION['role'] !== 'user') {
             background: #e0a800;
             border-color: #d39e00;
         }
+
+        .scan-info h3 {
+            color: var(--dark-color);
+            margin-bottom: 1.5rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+        }
+
+        .scan-info h3 i {
+            color: var(--primary-color);
+            font-size: 1.2rem;
+        }
+
+        .scan-info ul {
+            margin-bottom: 1.5rem;
+            padding-left: 1.5rem;
+        }
+
+        .scan-info li {
+            margin-bottom: 0.5rem;
+            color: var(--secondary-color);
+            line-height: 1.6;
+        }
+
+        .scan-info p {
+            color: var(--secondary-color);
+            line-height: 1.6;
+        }
+
+        .scan-info p strong {
+            color: var(--dark-color);
+        }
+
+        .scan-result {
+            margin-top: 2rem;
+            width: 100%;
+            display: block;
+            clear: both;
+        }
+
+        .scan-info {
+            background: white;
+            border-radius: 10px;
+            padding: 2rem;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            border: 1px solid #e9ecef;
+            margin-top: 2rem;
+            width: 100%;
+            display: block;
+            clear: both;
+            margin-left: 0;
+            margin-right: 0;
+        }
     </style>
 </head>
 <body>
     <!-- Sidebar -->
     <div class="sidebar">
         <div class="sidebar-header">
-            <h1><i class="fas fa-shield-alt me-2"></i>Dashboard</h1>
+            <h1><i class="fas fa-shield-alt me-2"></i>URL Scanner</h1>
         </div>
-        <nav>
-            <a href="/url_phishing_project/public/dashboard" class="nav-link">
-                <i class="fas fa-home"></i> Dashboard
-            </a>
+                    <nav>
             <a href="/url_phishing_project/public/scan" class="nav-link active">
                 <i class="fas fa-search"></i> Scan URL
             </a>
             <a href="/url_phishing_project/public/report" class="nav-link">
                 <i class="fas fa-file-alt"></i> Scan Reports
-            </a>
-            <a href="/url_phishing_project/public/blacklist" class="nav-link">
-                <i class="fas fa-ban"></i> Domain Blacklist
-            </a>
-            <a href="/url_phishing_project/public/whitelist" class="nav-link">
-                <i class="fas fa-check-circle"></i> Domain Whitelist
             </a>
             <a href="/url_phishing_project/public/profile" class="nav-link">
                 <i class="fas fa-user"></i> Profile
@@ -765,8 +811,9 @@ if ($_SESSION['role'] !== 'user') {
                     <p class="mt-3 fw-bold">Scanning URL...</p>
                     <p class="text-muted">This may take a few moments</p>
                 </div>
+            </div>
 
-                <?php if (isset($scanResult)): ?>
+            <?php if (isset($scanResult)): ?>
                         <?php
                     // Check if scan result exists
                     if (!isset($scanResult) || empty($scanResult)) {
@@ -1047,10 +1094,12 @@ if ($_SESSION['role'] !== 'user') {
                         <h4><i class="fas fa-ban" style="color: #e53e3e;"></i> Phishing Domain Detected</h4>
                         <div class="blacklist-direct">
                             <p><strong>Domain:</strong> <?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?></p>
-                            <p><strong>Status:</strong> This domain has been identified as a potential phishing threat.</p>
-                            <button type="button" class="btn btn-danger btn-lg" onclick="addToBlacklist('<?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?>', 'Automatically detected as phishing')">
-                                <i class="fas fa-ban"></i> Add to Blacklist
-                            </button>
+                            <p><strong>Status:</strong> This domain has been identified as a potential phishing threat and has been automatically added to the blacklist.</p>
+                            <?php if (isset($scanResult['auto_blacklisted']) && $scanResult['auto_blacklisted']): ?>
+                            <div class="alert alert-success">
+                                <i class="fas fa-check-circle"></i> Domain automatically blacklisted for security.
+                            </div>
+                            <?php endif; ?>
                         </div>
                     </div>
                     <?php endif; ?>
@@ -1179,31 +1228,7 @@ if ($_SESSION['role'] !== 'user') {
                     <?php endif; */ ?>
 
                     <!-- Manual Blacklist Actions - Only show for non-whitelisted domains -->
-                    <?php if ((!isset($scanResult['status']) || $scanResult['status'] !== 'whitelisted') && (!isset($scanResult['already_whitelisted']) || !$scanResult['already_whitelisted'])): ?>
-                    <div class="info-card">
-                        <h4><i class="fas fa-ban"></i> Manual Blacklist Actions</h4>
-                        <div class="blacklist-form">
-                            <p><strong>Domain:</strong> <?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?></p>
-                            <p><strong>Current Status:</strong> 
-                                <span class="badge <?php echo $isPhishing ? 'bg-danger' : 'bg-success'; ?>">
-                                    <?php echo $isPhishing ? 'Detected as Phishing' : 'Detected as Safe'; ?>
-                                </span>
-                            </p>
-                            <p><strong>Action:</strong> If you believe this domain should be blacklisted regardless of the scan result, you can manually add it to the blacklist.</p>
-                            
-                            <div class="blacklist-actions">
-                                <button type="button" class="btn btn-warning btn-lg" onclick="addToBlacklist('<?php echo htmlspecialchars($scanResult['domain'] ?? ''); ?>', 'Manually blacklisted by user - scan result: <?php echo $isPhishing ? 'phishing' : 'safe'; ?>')">
-                                    <i class="fas fa-ban"></i> Add to Blacklist
-                                </button>
-                                
-                                <div class="mt-3">
-                                    <label for="customReason" class="form-label">Custom Reason (Optional):</label>
-                                    <input type="text" class="form-control" id="customReason" placeholder="Enter custom reason for blacklisting...">
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <?php endif; ?>
+
 
                     <!-- Blacklisted Domain Notice -->
                     <?php if (isset($scanResult['already_blacklisted']) && $scanResult['already_blacklisted']): ?>
@@ -1290,58 +1315,7 @@ if ($_SESSION['role'] !== 'user') {
                     }
                 });
 
-                // Add domain to blacklist via AJAX
-                function addToBlacklist(domain, reason) {
-                    // Check for custom reason
-                    const customReasonInput = document.getElementById('customReason');
-                    let finalReason = reason;
-                    
-                    if (customReasonInput && customReasonInput.value.trim()) {
-                        finalReason = customReasonInput.value.trim();
-                    }
-                    
-                    if (confirm('Are you sure you want to add ' + domain + ' to the blacklist?\n\nReason: ' + finalReason)) {
-                        // Show loading state
-                        const button = event.target;
-                        const originalText = button.innerHTML;
-                        button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Adding...';
-                        button.disabled = true;
 
-                        // Use AJAX to add to blacklist without page redirect
-                        fetch('/url_phishing_project/public/blacklist/action', {
-                            method: 'POST',
-                            headers: {
-                                'Content-Type': 'application/x-www-form-urlencoded',
-                                'X-Requested-With': 'XMLHttpRequest'
-                            },
-                            body: 'domain=' + encodeURIComponent(domain) + '&reason=' + encodeURIComponent(finalReason)
-                        })
-                        .then(response => response.json())
-                        .then(data => {
-                            if (data.success) {
-                                // Show success message
-                                alert(data.message);
-                                // Update the button to show it's been added
-                                button.innerHTML = '<i class="fas fa-check"></i> Added to Blacklist';
-                                button.className = 'btn btn-success btn-lg';
-                                button.disabled = true;
-                            } else {
-                                // Show error message
-                                alert(data.message);
-                                // Reset button
-                                button.innerHTML = originalText;
-                                button.disabled = false;
-                            }
-                        })
-                        .catch(error => {
-                            console.error('Error:', error);
-                            alert('Failed to add domain to blacklist. Please try again.');
-                            // Reset button
-                            button.innerHTML = originalText;
-                            button.disabled = false;
-                        });
-                    }
-                }
                 
                 // Remove domain from whitelist via AJAX
                 function removeFromWhitelist(domain) {
@@ -1433,20 +1407,22 @@ if ($_SESSION['role'] !== 'user') {
                             </div>
                         </div>
                 <?php endif; ?>
+            </div>
 
-                <div class="scan-info">
-                    <h3><i class="fas fa-info-circle me-2"></i> About URL Scanning</h3>
-                    <p class="mb-3">Our advanced URL scanning service checks for various phishing indicators including:</p>
-                    <ul>
-                        <li>Machine Learning based prediction with high accuracy</li>
-                        <li>Domain reputation and age analysis</li>
-                        <li>SSL certificate validity and security</li>
-                        <li>URL structure and suspicious patterns</li>
-                        <li>Real-time blacklist status checking</li>
-                        <li>Comprehensive WHOIS information</li>
-                        <li>Brand name and keyword analysis</li>
-                    </ul>
-                    <p class="mb-0"><strong>Note:</strong> The scan may take a few moments to complete. Please be patient while we analyze the URL thoroughly.</p>
+            <!-- About URL Scanning Section -->
+            <div class="scan-info">
+                <h3><i class="fas fa-info-circle me-2"></i> About URL Scanning</h3>
+                <p class="mb-3">Our advanced URL scanning service checks for various phishing indicators including:</p>
+                <ul>
+                    <li>Machine Learning based prediction with high accuracy</li>
+                    <li>Domain reputation and age analysis</li>
+                    <li>SSL certificate validity and security</li>
+                    <li>URL structure and suspicious patterns</li>
+                    <li>Real-time blacklist status checking</li>
+                    <li>Comprehensive WHOIS information</li>
+                    <li>Brand name and keyword analysis</li>
+                </ul>
+                <p class="mb-0"><strong>Note:</strong> The scan may take a few moments to complete. Please be patient while we analyze the URL thoroughly.</p>
             </div>
         </div>
     </div>

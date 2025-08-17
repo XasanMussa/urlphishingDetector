@@ -294,23 +294,14 @@ if ($_SESSION['role'] !== 'user') {
         <!-- Sidebar -->
         <div class="sidebar">
         <div class="sidebar-header">
-            <h1><i class="fas fa-shield-alt me-2"></i>Dashboard</h1>
+            <h1><i class="fas fa-shield-alt me-2"></i>URL Scanner</h1>
             </div>
             <nav>
-            <a href="/url_phishing_project/public/dashboard" class="nav-link active">
-                    <i class="fas fa-home"></i> Dashboard
-                </a>
             <a href="/url_phishing_project/public/scan" class="nav-link">
                     <i class="fas fa-search"></i> Scan URL
                 </a>
             <a href="/url_phishing_project/public/report" class="nav-link">
                 <i class="fas fa-file-alt"></i> Scan Reports
-                </a>
-            <a href="/url_phishing_project/public/blacklist" class="nav-link">
-                <i class="fas fa-ban"></i> Domain Blacklist
-                </a>
-            <a href="/url_phishing_project/public/whitelist" class="nav-link">
-                <i class="fas fa-check-circle"></i> Domain Whitelist
                 </a>
             <a href="/url_phishing_project/public/profile" class="nav-link">
                 <i class="fas fa-user"></i> Profile
@@ -326,7 +317,7 @@ if ($_SESSION['role'] !== 'user') {
         <div class="top-navbar">
             <h2>Welcome, <?php echo htmlspecialchars($_SESSION['username'] ?? 'User'); ?></h2>
             <div class="user-info">
-                <span>User Dashboard</span>
+                <span>URL Scanner</span>
                 <img src="https://ui-avatars.com/api/?name=<?php echo urlencode($_SESSION['username']); ?>&background=4e73df&color=fff" alt="User Avatar">
             </div>
         </div>

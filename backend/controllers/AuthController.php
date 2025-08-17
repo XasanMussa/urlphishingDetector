@@ -27,7 +27,7 @@ class AuthController {
                     if ($result['role'] === 'admin') {
                         header('Location: /url_phishing_project/public/admin/dashboard');
                     } else {
-                        header('Location: /url_phishing_project/public/dashboard');
+                        header('Location: /url_phishing_project/public/scan');
                     }
                     exit;
                 } else {

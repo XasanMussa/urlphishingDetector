@@ -67,26 +67,12 @@
                 <h2>URL Scanner</h2>
             </div>
             <nav>
-                <a href="/url_phishing_project/public/dashboard">
-                    <i class="fas fa-home"></i> Dashboard
-                </a>
-                <a href="/url_phishing_project/public/predict" class="active">
+                <a href="/url_phishing_project/public/scan">
                     <i class="fas fa-search"></i> Scan URL
                 </a>
                 <a href="/url_phishing_project/public/report">
-                    <i class="fas fa-history"></i> Scan History
+                    <i class="fas fa-history"></i> Scan Reports
                 </a>
-                <a href="/url_phishing_project/public/blacklist">
-                    <i class="fas fa-ban"></i> Domain Blacklist
-                </a>
-                <?php if (isset($_SESSION['role']) && $_SESSION['role'] === 'admin'): ?>
-                <a href="/url_phishing_project/public/admin/users">
-                    <i class="fas fa-users"></i> Manage Users
-                </a>
-                <a href="/url_phishing_project/public/import">
-                    <i class="fas fa-file-import"></i> Import Domains
-                </a>
-                <?php endif; ?>
                 <a href="/url_phishing_project/public/profile">
                     <i class="fas fa-user"></i> Profile
                 </a>

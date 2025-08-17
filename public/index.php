@@ -59,8 +59,9 @@ switch ($route) {
     case '':
     case 'home':
         if (isset($_SESSION['user_id'])) {
-            $dashboard = new DashboardController();
-            $dashboard->index();
+            // Redirect logged-in users to scan page instead of dashboard
+            header('Location: /url_phishing_project/public/scan');
+            exit;
         } else {
             include __DIR__ . '/../backend/views/home.php';
         }
@@ -81,9 +82,9 @@ switch ($route) {
             header('Location: /url_phishing_project/public/login');
             exit;
         }
-        require_once __DIR__ . '/../backend/controllers/DashboardController.php';
-        $controller = new DashboardController();
-        $controller->index();
+        // Redirect users to scan page instead of dashboard
+        header('Location: /url_phishing_project/public/scan');
+        exit;
         break;
 
     case 'predict':
@@ -146,48 +147,44 @@ switch ($route) {
         break;
 
     case 'blacklist':
-        if (!isset($_SESSION['user_id'])) {
-            header('Location: /url_phishing_project/public/login');
-            exit;
-        }
-        $blacklist = new BlacklistController();
-        $blacklist->index();
-        break;
-
     case 'blacklist/add':
-        if (!isset($_SESSION['user_id'])) {
-            header('Location: /url_phishing_project/public/login');
-            exit;
-        }
-        $blacklist = new BlacklistController();
-        $blacklist->add();
-        break;
-
     case 'blacklist/action':
-        if (!isset($_SESSION['user_id'])) {
-            header('Location: /url_phishing_project/public/login');
-            exit;
-        }
-        $blacklist = new BlacklistController();
-        $blacklist->addToBlacklist();
-        break;
-
     case 'whitelist':
-        if (!isset($_SESSION['user_id'])) {
-            header('Location: /url_phishing_project/public/login');
-            exit;
-        }
-        $whitelist = new WhitelistController();
-        $whitelist->index();
-        break;
-
     case 'whitelist/action':
+        // Redirect users to dashboard - only admins can access blacklist/whitelist
         if (!isset($_SESSION['user_id'])) {
             header('Location: /url_phishing_project/public/login');
             exit;
         }
-        $whitelist = new WhitelistController();
-        $whitelist->moveFromBlacklist();
+        if ($_SESSION['role'] !== 'admin') {
+            $_SESSION['error'] = "Access denied. Only administrators can access blacklist and whitelist management.";
+            header('Location: /url_phishing_project/public/dashboard');
+            exit;
+        }
+        
+        // Handle admin access to blacklist/whitelist
+        switch ($route) {
+            case 'blacklist':
+                $blacklist = new BlacklistController();
+                $blacklist->index();
+                break;
+            case 'blacklist/add':
+                $blacklist = new BlacklistController();
+                $blacklist->add();
+                break;
+            case 'blacklist/action':
+                $blacklist = new BlacklistController();
+                $blacklist->addToBlacklist();
+                break;
+            case 'whitelist':
+                $whitelist = new WhitelistController();
+                $whitelist->index();
+                break;
+            case 'whitelist/action':
+                $whitelist = new WhitelistController();
+                $whitelist->moveFromBlacklist();
+                break;
+        }
         break;
 
     case 'import':
@@ -266,7 +263,7 @@ switch ($route) {
 
     case 'admin/import':
         if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
-            header('Location: /url_phishing_project/public/dashboard');
+            header('Location: /url_phishing_project/public/admin/dashboard');
             exit;
         }
         
@@ -283,7 +280,7 @@ switch ($route) {
 
     case 'admin/profile':
         if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'admin') {
-            header('Location: /url_phishing_project/public/dashboard');
+            header('Location: /url_phishing_project/public/admin/dashboard');
             exit;
         }
         

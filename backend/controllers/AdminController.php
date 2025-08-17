@@ -47,7 +47,7 @@ class AdminController {
         } catch (\Exception $e) {
             error_log("Admin dashboard error: " . $e->getMessage());
             $_SESSION['error'] = "An error occurred while loading the dashboard.";
-            header('Location: /url_phishing_project/public/dashboard');
+            header('Location: /url_phishing_project/public/admin/dashboard');
             exit;
         }
     }

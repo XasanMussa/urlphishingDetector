@@ -240,7 +240,7 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
             </div>
         </div>
 
-        <div class="admin-section">
+        <!-- <div class="admin-section">
             <h2>Recent Activity</h2>
             <div class="table-responsive">
                 <table class="table table-hover">
@@ -276,7 +276,7 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
                     </tbody>
                 </table>
             </div>
-        </div>
+        </div> -->
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>

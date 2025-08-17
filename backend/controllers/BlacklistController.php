@@ -139,13 +139,23 @@ class BlacklistController {
                 }
             }
             
-            // Allow both regular users and admins to add domains to blacklist
-            // Regular users can add domains for manual blacklisting
+            // Only admins can manually add domains to blacklist
+            if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
+                if ($this->isAjaxRequest()) {
+                    echo json_encode(['success' => false, 'message' => 'Access denied. Only administrators can manually add domains to blacklist.']);
+                    return;
+                } else {
+                    $_SESSION['error'] = 'Access denied. Only administrators can manually add domains to blacklist.';
+                    $this->redirectBack();
+                    return;
+                }
+            }
+            
             $userId = $_SESSION['user_id'] ?? 'unknown';
             $userRole = $_SESSION['role'] ?? 'user';
             
             // Add user info to reason for tracking
-            $finalReason = $reason . ' (Added by: ' . $userRole . ' - User ID: ' . $userId . ')';
+            $finalReason = $reason . ' (Manually added by admin: ' . $userRole . ' - User ID: ' . $userId . ')';
             
             try {
                 $pdo = $this->getDatabaseConnection();

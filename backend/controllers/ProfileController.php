@@ -30,7 +30,7 @@ class ProfileController {
         if (!$user) {
             $_SESSION['success'] = false;
             $_SESSION['message'] = "Error: User not found";
-            header('Location: /url_phishing_project/public/dashboard');
+            header('Location: /url_phishing_project/public/scan');
             exit;
         }
         
@@ -116,7 +116,7 @@ class ProfileController {
         if (!$user) {
             $_SESSION['success'] = false;
             $_SESSION['message'] = "Error: User not found";
-            header('Location: /url_phishing_project/public/dashboard');
+            header('Location: /url_phishing_project/public/scan');
             exit;
         }
         
