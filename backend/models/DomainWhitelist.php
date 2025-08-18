@@ -126,4 +126,15 @@ class DomainWhitelist {
             throw $e;
         }
     }
+    
+    public function getTotalDomains() {
+        try {
+            $stmt = $this->db->query("SELECT COUNT(*) as total FROM domain_whitelist");
+            $result = $stmt->fetch(PDO::FETCH_ASSOC);
+            return $result['total'] ?? 0;
+        } catch (\Exception $e) {
+            error_log("Error getting total whitelisted domains: " . $e->getMessage());
+            return 0;
+        }
+    }
 }

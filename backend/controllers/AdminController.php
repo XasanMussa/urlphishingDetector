@@ -35,6 +35,7 @@ class AdminController {
             $totalScans = $this->urlScan->getTotalScans();
             $phishingScans = $this->urlScan->getPhishingCount();
             $blacklistedDomains = $this->blacklist->getTotalDomains();
+            $whitelistedDomains = $this->whitelist->getTotalDomains();
             
             // Get domain statistics
             $domainStats = $this->urlScan->getScannedDomainStats();

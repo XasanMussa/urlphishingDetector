@@ -101,7 +101,7 @@ class URLScan {
                     $domain = parse_url($url, PHP_URL_HOST);
                     $sslScore = $this->validateSSL($domain);
                     if ($sslScore >= 15) {
-                        return 'safe'; // Override AI if SSL is valid
+                        return ['result' => 'safe', 'ssl_override' => true, 'ssl_score' => $sslScore]; // Override AI if SSL is valid
                     }
                 }
             }
@@ -1062,7 +1062,7 @@ class URLScan {
     }
     
     private function calculateConfidenceScore($phishingResult, $features, $isPhishing, $url) {
-        $confidence = 50; // Base confidence
+        $confidence = 60; // Base confidence
         
         // Check if it's a legitimate domain
         $domain = parse_url($url, PHP_URL_HOST);
@@ -1070,6 +1070,14 @@ class URLScan {
         $isLegitimateDomain = false;
         if ($domain) {
             $isLegitimateDomain = $this->isLegitimateDomain($domain);
+        }
+        
+        // Check for SSL override case
+        $sslOverride = false;
+        $sslScore = 0;
+        if (is_array($phishingResult) && isset($phishingResult['ssl_override']) && $phishingResult['ssl_override']) {
+            $sslOverride = true;
+            $sslScore = $phishingResult['ssl_score'] ?? 0;
         }
         
         // If it's a legitimate domain and AI says safe, give high confidence
@@ -1082,17 +1090,30 @@ class URLScan {
             return 60; // Medium confidence - might be false positive
         }
         
+        // NEW: SSL Override Case - Give 60% confidence for legitimate businesses with good SSL
+        if ($sslOverride && !$isPhishing) {
+            return 60; // 60% confidence for SSL override cases
+        }
+        
         // NEW: SSL Certificate Validation (25% weight)
-        $sslScore = $this->validateSSL($domain);
+        if (!$sslOverride) {
+            $sslScore = $this->validateSSL($domain);
+        }
         $sslConfidence = min(25, $sslScore); // Cap at 25 points
         $confidence += $sslConfidence;
         
         // 1. AI Model Confidence (25% weight) - Reduced from 40%
-        if (preg_match('/high|very high|extremely high/i', $phishingResult)) {
+        if (is_array($phishingResult)) {
+            $resultText = $phishingResult['result'] ?? '';
+        } else {
+            $resultText = $phishingResult;
+        }
+        
+        if (preg_match('/high|very high|extremely high/i', $resultText)) {
             $confidence += 20;
-        } elseif (preg_match('/medium|moderate/i', $phishingResult)) {
+        } elseif (preg_match('/medium|moderate/i', $resultText)) {
             $confidence += 10;
-        } elseif (preg_match('/low|slight/i', $phishingResult)) {
+        } elseif (preg_match('/low|slight/i', $resultText)) {
             $confidence += 5;
         }
         
@@ -1144,7 +1165,7 @@ class URLScan {
         if ($isPhishing) {
             $confidence = max($confidence, 60); // Minimum 60% for phishing
         } else {
-            $confidence = min($confidence, 40); // Maximum 40% for safe (unless legitimate domain)
+            $confidence = min($confidence, 40); // Maximum 40% for safe (unless legitimate domain or SSL override)
         }
         
         // Ensure confidence is between 0-100
@@ -1160,8 +1181,16 @@ class URLScan {
             $isLegitimateDomain = $this->isLegitimateDomain($domain);
         }
         
-        // NEW: SSL Certificate Analysis
-        $sslScore = $this->validateSSL($domain);
+        // Check for SSL override case
+        $sslOverride = false;
+        $sslScore = 0;
+        if (is_array($phishingResult) && isset($phishingResult['ssl_override']) && $phishingResult['ssl_override']) {
+            $sslOverride = true;
+            $sslScore = $phishingResult['ssl_score'] ?? 0;
+        } else {
+            // NEW: SSL Certificate Analysis
+            $sslScore = $this->validateSSL($domain);
+        }
         $sslAnalysis = $this->getSSLAnalysis($domain, $sslScore);
         
         // 1. Main Assessment with Detailed Reasoning
@@ -1247,11 +1276,18 @@ class URLScan {
             }
             
 			} else {
-				// Only show SAFE if SSL is at least minimally valid; otherwise show a cautionary verdict
-				if ($sslScore < 15) {
-					$analysis[] = "⚠️ **POTENTIALLY UNSAFE**: SSL issues detected; connection may not be secure.";
+				// Check for SSL override case
+				if ($sslOverride) {
+					$analysis[] = "✅ **SAFE (SSL Override)**: This URL was initially flagged as suspicious by our AI model, but has been classified as safe due to its valid SSL certificate.";
+					$analysis[] = "🔒 **SSL Override Applied**: The domain has a valid SSL certificate (score: {$sslScore}/50), indicating it's likely a legitimate business.";
+					$analysis[] = "⚠️ **Note**: While SSL certificates provide security, always exercise caution with unfamiliar websites.";
 				} else {
-					$analysis[] = "✅ **SAFE**: This URL appears to be legitimate and safe to visit.";
+					// Only show SAFE if SSL is at least minimally valid; otherwise show a cautionary verdict
+					if ($sslScore < 15) {
+						$analysis[] = "⚠️ **POTENTIALLY UNSAFE**: SSL issues detected; connection may not be secure.";
+					} else {
+						$analysis[] = "✅ **SAFE**: This URL appears to be legitimate and safe to visit.";
+					}
 				}
 				
 				// List the security features that make it safe
@@ -2828,6 +2864,12 @@ class URLScan {
         if ($phishingResult === null || $phishingResult === false || $phishingResult === '') {
             return false;
         }
+        
+        // Handle new array format with SSL override information
+        if (is_array($phishingResult)) {
+            return $phishingResult['result'] === 'phishing';
+        }
+        
         // If boolean true/false
         if ($phishingResult === true) return true;
         if ($phishingResult === false) return false;

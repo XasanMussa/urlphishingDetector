@@ -163,6 +163,7 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
         .stat-card.phishing-detected i { color: var(--danger-color); }
         .stat-card.safe-domains i { color: var(--success-color); }
         .stat-card.blacklisted-domains i { color: var(--warning-color); }
+        .stat-card.whitelisted-domains i { color: var(--info-color); }
     </style>
 </head>
 <body>
@@ -239,7 +240,12 @@ if (!isset($_SESSION['role']) || $_SESSION['role'] !== 'admin') {
                     <i class="fas fa-ban"></i>
                     <h3>Blacklisted Domains</h3>
                     <p><?php echo $blacklistedDomains; ?></p>
-            </div>
+                </div>
+                <div class="stat-card whitelisted-domains">
+                    <i class="fas fa-shield-check"></i>
+                    <h3>Whitelisted Domains</h3>
+                    <p><?php echo $whitelistedDomains; ?></p>
+                </div>
             </div>
         </div>
 
